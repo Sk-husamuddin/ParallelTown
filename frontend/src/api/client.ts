@@ -518,11 +518,18 @@ export const api = {
   },
 
   /** POST /reset — load a backend scenario preset into the live session.
-   *  Request/response shape per contract endpoint 9. */
-  async postReset(body: { scenario_id: string }): Promise<
+   *  Supports optional start_hour (e.g. 10.5 for daytime demo) and seed. */
+  async postReset(body: {
+    scenario_id: string;
+    start_hour?: number;
+    seed?: number;
+  }): Promise<
     MicrogridState & { active_replay_id?: string; sim_clock_speed?: number }
   > {
-    const res = await fetch(`${BASE_URL}/reset`, {
+    const params = new URLSearchParams({ scenario_id: body.scenario_id });
+    if (body.start_hour != null) params.set("start_hour", String(body.start_hour));
+    if (body.seed != null) params.set("seed", String(body.seed));
+    const res = await fetch(`${BASE_URL}/reset?${params.toString()}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body),

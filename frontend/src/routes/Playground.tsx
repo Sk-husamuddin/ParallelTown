@@ -112,6 +112,7 @@ export function Playground() {
   const [approvalSubmitting, setApprovalSubmitting] = useState(false);
   const [resendingTelegram, setResendingTelegram] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [activeCameraPreset, setActiveCameraPreset] = useState<string>("town");
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -301,6 +302,43 @@ export function Playground() {
     flow.setIdle();
     if (!simRunning) {
       wsClient.resume();
+    }
+  };
+
+  const handleBaselineReset = async () => {
+    if (resetting) return;
+    setResetting(true);
+    setError(null);
+    setDecisionError(null);
+    setConfirmError(null);
+    try {
+      const fresh = await api.postReset({
+        scenario_id: "baseline",
+        start_hour: 10.5,
+        seed: 42,
+      });
+      setLiveState(fresh);
+      setActiveApproval(null);
+      setBriefing(null);
+      useAppStore.setState({ plan: null });
+      useFlowStore.setState({ briefing: null });
+      flow.setIdle();
+      setPrompt("");
+      setActiveCameraPreset("town");
+      requestCameraFocus("town");
+      wsClient.resume();
+      addAgentMessage({
+        id: `reset_${Date.now()}`,
+        t_sim_min: fresh.timestamp_sim_min ?? 0,
+        kind: "info",
+        severity: "info",
+        text: "Town reset to Normal Day (10:30 AM) baseline.",
+        briefing: null,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reset scenario");
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -650,6 +688,25 @@ export function Playground() {
           <div className="relative flex-1 min-h-0">
             <LiveScene />
 
+            {/* Compact 3D Utility & Agent Legend Pill */}
+            <div
+              data-testid="viewport-legend"
+              className="pointer-events-none absolute bottom-3 left-3 z-20 flex items-center gap-3 rounded border border-outline-strong/50 bg-viewport-dark/90 px-2.5 py-1 font-mono text-[11px] text-on-viewport-dark"
+            >
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-1.5 w-3 rounded-sm bg-amber-400" aria-hidden="true" />
+                Electricity
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-1.5 w-3 rounded-sm bg-sky-400" aria-hidden="true" />
+                Water
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-2 w-2 rounded-full bg-teal-300" aria-hidden="true" />
+                AI Agents
+              </span>
+            </div>
+
             {/* Applied Banner Pill */}
             {flow.status === "APPLIED" && flow.replayId && (
               <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-surface border border-approved-green px-4 py-1.5 rounded">
@@ -715,6 +772,19 @@ export function Playground() {
             }`}
           >
             {submitting ? "Sending…" : "Send"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleBaselineReset()}
+            disabled={resetting || submitting}
+            title="Reset town to Normal Day (10:30 AM) baseline"
+            className={`px-3 py-1.5 rounded border font-mono text-mono-xs uppercase tracking-wider shrink-0 transition-colors duration-state-change ${
+              resetting || submitting
+                ? "bg-surface-muted text-muted border-outline cursor-not-allowed"
+                : "bg-surface-canvas text-on-surface border-outline hover:border-primary"
+            }`}
+          >
+            {resetting ? "Resetting…" : "Reset"}
           </button>
           {error && (
             <div className="w-full font-mono text-mono-xs text-veto-text bg-veto-bg border border-veto-red rounded px-3 py-1.5">

@@ -102,6 +102,11 @@ describe("spacious 68x54 town layout & interactive agent store", () => {
     expect(TRAFFIC_LOOP.minZ).toBeLessThan(TRAFFIC_LOOP.maxZ);
     expect(TRAFFIC_LOOP.bridgeMinX).toBeLessThan(BRIDGE_SPAN_X[0]);
     expect(TRAFFIC_LOOP.bridgeMaxX).toBeGreaterThan(BRIDGE_SPAN_X[1]);
+
+    const presetIds = new Set(ASSET_FOCUS_PRESETS.map((p) => p.id));
+    expect(presetIds.has("control_annex")).toBe(true);
+    expect(presetIds.has("park_gazebo")).toBe(true);
+    expect(presetIds.has("greenhouse")).toBe(true);
   });
 
   it("updates selectedAgentFilter and increments cameraFocusRequest nonce", () => {

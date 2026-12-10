@@ -1,23 +1,19 @@
 /**
- * App — iteration 3 shell.
+ * App — ParallelTown root shell.
  *
- * BootScreen → Layout (sidebar + lazy routes + LiveScene).
- * The 3D live scene lives in Layout-level LiveScene, not rebuilt on navigation.
- * BootScreen is self-contained: it marks all six boot tasks (fonts, routes,
- * assets, ws, health, state) and drives the progress bar.
+ * StardustStagePreloader ("PARALLELTOWN" + Enter button) → smooth lift transition
+ * straight into Layout (sidebar + lazy routes + live 3D Playground).
+ * WebSocket + initial telemetry state pre-warm behind the gate so Playground is
+ * already live the instant the gate lifts.
  */
 
-import { useEffect, useState, useRef } from "react";
-import { BootScreen } from "@/components/BootScreen";
+import { useEffect, useRef, useState } from "react";
+import { StardustStagePreloader, type StardustPhase } from "@/components/ui";
 import { Layout } from "@/components/Layout";
 import { api, wsClient } from "@/api/client";
-import { useBootStore } from "@/state/bootStore";
 import { useAppStore } from "@/state/store";
 
 export default function App() {
-  const { reset, setError } = useBootStore(
-    (s) => ({ reset: s.reset, setError: s.setError }),
-  );
   const {
     setWsConnected,
     setWsStatus,
@@ -42,13 +38,32 @@ export default function App() {
     setSimRunning: s.setSimRunning,
   }));
 
-  const [bootComplete, setBootComplete] = useState(false);
-  const [bootError, setBootError] = useState<string | null>(null);
   const wasConnectedRef = useRef(false);
+  const [stageReadyFor3D, setStageReadyFor3D] = useState(false);
+  const revealWarmTimerRef = useRef<number | null>(null);
+
+  const handlePhaseChange = (phase: StardustPhase) => {
+    if (phase === "lift" || phase === "done") {
+      if (revealWarmTimerRef.current !== null) {
+        window.clearTimeout(revealWarmTimerRef.current);
+        revealWarmTimerRef.current = null;
+      }
+      setStageReadyFor3D(true);
+    } else if (phase === "reveal" && !stageReadyFor3D && revealWarmTimerRef.current === null) {
+      // Preload Playground chunk immediately, then mount Three.js after fade-in settles
+      void import("@/routes/Playground");
+      revealWarmTimerRef.current = window.setTimeout(() => {
+        revealWarmTimerRef.current = null;
+        setStageReadyFor3D(true);
+      }, 1150);
+    }
+  };
 
   // Single shared WebSocket + approval_update subscription for the whole app.
-  // On WS reconnect, fetches active approval state and latest microgrid state once.
+  // Pre-warms live microgrid state behind the Enter screen and re-syncs on reconnect.
   useEffect(() => {
+    void api.getState().then((st) => setState(st)).catch(() => null);
+
     const unsubTick = wsClient.onTick((tick) => handleTick(tick));
     const unsubApproval = wsClient.onApprovalUpdate((u) => handleApprovalUpdate(u));
     const unsubStatus = wsClient.onStatusChange((status) => {
@@ -95,6 +110,9 @@ export default function App() {
     });
     wsClient.connect();
     return () => {
+      if (revealWarmTimerRef.current !== null) {
+        window.clearTimeout(revealWarmTimerRef.current);
+      }
       unsubTick();
       unsubApproval();
       unsubStatus();
@@ -102,54 +120,28 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleBootComplete = () => setBootComplete(true);
-  const handleBootError = (err: string | null) => setBootError(err);
-
-  const handleRetry = () => {
-    reset();
-    setBootError(null);
-  };
-
-  const handleContinue = () => {
-    setBootError(null);
-    setBootComplete(true);
-  };
-
   return (
     <div className="fixed inset-0 z-0 bg-surface-canvas text-on-surface overflow-hidden">
-      {!bootComplete ? (
-        <BootScreen onComplete={handleBootComplete} />
-      ) : (
-        <Layout />
-      )}
-
-      {/* Boot error overlay (when backend unreachable after boot) */}
-      {bootError && !bootComplete && (
-        <div className="fixed inset-0 z-[60] bg-surface-canvas flex items-center justify-center p-6">
-          <div className="bg-surface border border-veto-red rounded p-6 w-full max-w-md flex flex-col gap-4">
-            <div className="font-mono text-mono-md font-semibold text-on-surface uppercase">
-              PARALLELTOWN
-            </div>
-            <div className="font-body text-body-sm text-veto-text bg-veto-bg border border-veto-red rounded p-3">
-              {bootError}
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={handleRetry}
-                className="px-4 py-2 rounded border border-outline bg-surface text-on-surface hover:border-primary font-mono text-mono-xs uppercase"
-              >
-                Retry
-              </button>
-              <button
-                onClick={handleContinue}
-                className="px-4 py-2 rounded bg-primary text-on-primary font-mono text-mono-xs uppercase"
-              >
-                Continue with sample data
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <StardustStagePreloader
+        word="PARALLELTOWN"
+        caption="AUTONOMOUS MICROGRID DIGITAL TWIN"
+        acts={[
+          "Syncing grid telemetry",
+          "Calibrating IEC 60076-7 thermal core",
+          "Waking autonomous agents",
+          "Staging town digital twin",
+        ]}
+        durationMs={1800}
+        morphMs={1600}
+        liftMs={1000}
+        enterLabel="ENTER PARALLELTOWN"
+        waitForEnter
+        rain={false}
+        onPhaseChange={handlePhaseChange}
+        height="100vh"
+      >
+        {stageReadyFor3D ? <Layout /> : null}
+      </StardustStagePreloader>
     </div>
   );
 }

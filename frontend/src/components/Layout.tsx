@@ -93,8 +93,12 @@ export function Layout() {
         style={{ height: "48px" }}
       >
         {/* Brand */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="w-3 h-3 bg-primary rounded-sm" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 shrink-0">
+          <img
+            src="/paralleltown-logo.svg"
+            alt="ParallelTown logo"
+            className="w-6 h-6 rounded-sm shrink-0"
+          />
           <span className="font-mono text-mono-md font-semibold tracking-wider text-on-surface uppercase whitespace-nowrap">
             PARALLELTOWN
           </span>

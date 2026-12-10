@@ -6,7 +6,7 @@
  * the viewport at both 1366x768 and 1920x1080.
  */
 
-import { ASSET_POS } from "./townLayout";
+import { ASSET_POS, EXPANSION_PLOTS } from "./townLayout";
 
 export const TOWN_CENTER: [number, number, number] = [0, -0.5, 0];
 export const TOWN_BOUNDING_RADIUS_M = 46.5;
@@ -83,6 +83,24 @@ export const ASSET_FOCUS_PRESETS: CameraPreset[] = [
     label: "Cold Storage",
     target: [ASSET_POS.coldStorage[0], 1.5, ASSET_POS.coldStorage[2]],
     offset: [-15, 12, 15],
+  },
+  {
+    id: "control_annex",
+    label: "Control Annex",
+    target: [EXPANSION_PLOTS[0].center[0], 1.8, EXPANSION_PLOTS[0].center[2]],
+    offset: [-14, 11, 14],
+  },
+  {
+    id: "park_gazebo",
+    label: "Park Gazebo",
+    target: [EXPANSION_PLOTS[1].center[0], 1.5, EXPANSION_PLOTS[1].center[2]],
+    offset: [-14, 11, 14],
+  },
+  {
+    id: "greenhouse",
+    label: "Greenhouse",
+    target: [EXPANSION_PLOTS[2].center[0], 1.5, EXPANSION_PLOTS[2].center[2]],
+    offset: [-15, 11, 15],
   },
 ];
 
