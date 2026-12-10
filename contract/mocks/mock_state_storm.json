@@ -1,0 +1,117 @@
+{
+  "scenario_id": "storm",
+  "tile_id": "LIVE",
+  "timestamp_sim_min": 12,
+  "ambient_c": 25.4,
+  "top_oil_c": 62.0,
+  "hotspot_c": 76.0,
+  "load_pu": 0.572,
+  "bus_voltage_pu": 0.968,
+  "tank_m": 4.378,
+  "tank_min_m": 2.4,
+  "tank_max_m": 8.0,
+  "pump_pct": 1.0,
+  "intake_restricted": true,
+  "water_pump_kw": 35.0,
+  "ev_raw_kw": 320.0,
+  "ev_throttle_pct": 0.35,
+  "ev_hub_kw": 208.0,
+  "cold_storage_curtailed": true,
+  "cold_storage_kw": 60.0,
+  "hospital_kw": 150.0,
+  "clinic_telecom_kw": 80.0,
+  "homes_kw": 220.0,
+  "homes_curtail_pct": 0.0,
+  "school_kw": 60.0,
+  "school_curtail_pct": 0.0,
+  "solar_kw": 10.0,
+  "bess_kw": 260.0,
+  "bess_soc": 0.626,
+  "outage_active": false,
+  "gen_active": false,
+  "gen_kw": 0.0,
+  "gen_fuel_hours": 8.0,
+  "import_kw": 543.0,
+  "line_b_pu": 0.555,
+  "line_c_pu": 0.586,
+  "line_b_fault": false,
+  "aging_factor": 0.08,
+  "verdict": "approved",
+  "bus_demand_kw": 813.0,
+  "sim_hour": 17.33,
+  "storm_intensity": 0.9,
+  "guardrails": [
+    {
+      "id": "GR_HOTSPOT",
+      "label": "Transformer Hot-Spot",
+      "value": 76.0,
+      "limit": 105.0,
+      "margin": 29.0,
+      "status": "ok"
+    },
+    {
+      "id": "GR_LINE_B",
+      "label": "Line B Loading",
+      "value": 0.555,
+      "limit": 1.0,
+      "margin": 0.445,
+      "status": "ok"
+    },
+    {
+      "id": "GR_LINE_C",
+      "label": "Line C Loading",
+      "value": 0.586,
+      "limit": 1.0,
+      "margin": 0.414,
+      "status": "ok"
+    },
+    {
+      "id": "GR_TANK",
+      "label": "Water Tank Level",
+      "value": 4.38,
+      "limit": 2.4,
+      "margin": 1.98,
+      "status": "ok"
+    },
+    {
+      "id": "GR_BESS_SOC",
+      "label": "BESS State of Charge",
+      "value": 0.626,
+      "limit": 0.15,
+      "margin": 0.476,
+      "status": "ok"
+    },
+    {
+      "id": "GR_BESS_POWER",
+      "label": "BESS Power",
+      "value": 260.0,
+      "limit": 400.0,
+      "margin": 140.0,
+      "status": "ok"
+    },
+    {
+      "id": "GR_IMPORT",
+      "label": "Utility Import",
+      "value": 543.0,
+      "limit": 1000.0,
+      "margin": 457.0,
+      "status": "ok"
+    },
+    {
+      "id": "GR_FUEL",
+      "label": "Generator Fuel Hours",
+      "value": 8.0,
+      "limit": 0.0,
+      "margin": 8.0,
+      "status": "ok"
+    },
+    {
+      "id": "GR_VOLTAGE",
+      "label": "Bus Voltage",
+      "value": 0.968,
+      "limit": 1.05,
+      "margin": 0.082,
+      "status": "ok"
+    }
+  ]
+}

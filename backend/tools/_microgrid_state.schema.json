@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegisgrid.local/schemas/microgrid_state.json",
+  "title": "MicrogridState",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scenario_id",
+    "tile_id",
+    "timestamp_sim_min",
+    "ambient_c",
+    "top_oil_c",
+    "hotspot_c",
+    "load_pu",
+    "bus_voltage_pu",
+    "tank_m",
+    "tank_min_m",
+    "tank_max_m",
+    "pump_pct",
+    "intake_restricted",
+    "water_pump_kw",
+    "ev_raw_kw",
+    "ev_throttle_pct",
+    "ev_hub_kw",
+    "cold_storage_curtailed",
+    "cold_storage_kw",
+    "hospital_kw",
+    "clinic_telecom_kw",
+    "homes_kw",
+    "homes_curtail_pct",
+    "school_kw",
+    "school_curtail_pct",
+    "bus_demand_kw",
+    "solar_kw",
+    "bess_kw",
+    "bess_soc",
+    "outage_active",
+    "gen_active",
+    "gen_kw",
+    "gen_fuel_hours",
+    "import_kw",
+    "line_b_pu",
+    "line_c_pu",
+    "line_b_fault",
+    "aging_factor",
+    "verdict",
+    "sim_hour",
+    "storm_intensity",
+    "guardrails"
+  ],
+  "properties": {
+    "scenario_id": {
+      "type": "string"
+    },
+    "tile_id": {
+      "type": "string",
+      "enum": [
+        "plan_A",
+        "plan_B",
+        "plan_C",
+        "plan_D",
+        "plan_E",
+        "plan_F",
+        "plan_G",
+        "LIVE"
+      ]
+    },
+    "timestamp_sim_min": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 144000,
+      "description": "Sim minutes since the last /reset. Monotonic (does NOT wrap at 24 h)."
+    },
+    "ambient_c": {
+      "type": "number",
+      "minimum": 15.0,
+      "maximum": 52.0
+    },
+    "top_oil_c": {
+      "type": "number",
+      "minimum": 25.0,
+      "maximum": 105.0
+    },
+    "hotspot_c": {
+      "type": "number",
+      "minimum": 30.0,
+      "maximum": 130.0
+    },
+    "load_pu": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.5
+    },
+    "bus_voltage_pu": {
+      "type": "number",
+      "minimum": 0.85,
+      "maximum": 1.05
+    },
+    "tank_m": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 8.0
+    },
+    "tank_min_m": {
+      "type": "number",
+      "minimum": 1.0,
+      "maximum": 4.0
+    },
+    "tank_max_m": {
+      "type": "number",
+      "minimum": 6.0,
+      "maximum": 10.0
+    },
+    "pump_pct": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "intake_restricted": {
+      "type": "boolean"
+    },
+    "water_pump_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 35.0
+    },
+    "ev_raw_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 600.0
+    },
+    "ev_throttle_pct": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 0.6
+    },
+    "ev_hub_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 600.0
+    },
+    "cold_storage_curtailed": {
+      "type": "boolean"
+    },
+    "cold_storage_kw": {
+      "type": "number",
+      "minimum": 60.0,
+      "maximum": 120.0
+    },
+    "hospital_kw": {
+      "type": "number",
+      "minimum": 150.0,
+      "maximum": 150.0
+    },
+    "clinic_telecom_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 80.0
+    },
+    "homes_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 300.0
+    },
+    "homes_curtail_pct": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 0.5
+    },
+    "school_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 60.0
+    },
+    "school_curtail_pct": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 0.5
+    },
+    "bus_demand_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1300.0,
+      "description": "Demand served from the main bus (kW) = sum of consumer kW fields, EXCLUDING hospital_kw while gen_active == true."
+    },
+    "solar_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 300.0
+    },
+    "bess_kw": {
+      "type": "number",
+      "minimum": -400.0,
+      "maximum": 400.0
+    },
+    "bess_soc": {
+      "type": "number",
+      "minimum": 0.15,
+      "maximum": 0.95
+    },
+    "outage_active": {
+      "type": "boolean"
+    },
+    "gen_active": {
+      "type": "boolean"
+    },
+    "gen_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 200.0
+    },
+    "gen_fuel_hours": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 24.0
+    },
+    "import_kw": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1000.0
+    },
+    "line_b_pu": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.5
+    },
+    "line_c_pu": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 3.0,
+      "description": "Up to 3.0 so a rerouted/overloaded Line C can be represented."
+    },
+    "line_b_fault": {
+      "type": "boolean"
+    },
+    "aging_factor": {
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 50.0
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "vetoed"
+      ]
+    },
+    "sim_hour": {
+      "type": "number",
+      "minimum": 0.0,
+      "exclusiveMaximum": 24.0,
+      "description": "Sim clock hour-of-day = (scenario start_hour + timestamp_sim_min/60) mod 24. Drives day/night and solar."
+    },
+    "storm_intensity": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "0 = clear, 1 = full storm. Drives rain, clouds, river rise and solar derate."
+    },
+    "guardrails": {
+      "type": "array",
+      "description": "Guardrail status for each monitored limit. Computed by the same guardrail code that vetoes plans.",
+      "items": {
+        "$ref": "https://aegisgrid.local/schemas/guardrail_item.json"
+      }
+    }
+  }
+}

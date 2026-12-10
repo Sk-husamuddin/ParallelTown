@@ -1,0 +1,178 @@
+{
+  "briefing_id": "e5f6a7b8",
+  "replay_id": "rep_b1a2c3",
+  "created_sim_min": 0,
+  "trigger": {
+    "kind": "event",
+    "event_id": "blackout",
+    "text": "Utility supply lost, islanded on solar and battery"
+  },
+  "problem": {
+    "summary": "If nothing is done: 236 kWh of demand could not be served",
+    "worst_case_peak_hotspot_c": 76.0,
+    "limit_c": 105.0,
+    "minutes_to_breach": 0.0,
+    "at_risk": [
+      "transformer",
+      "feeders",
+      "water tank",
+      "supply"
+    ]
+  },
+  "options": [
+    {
+      "action_id": "plan_A",
+      "label": "Do nothing",
+      "verdict": "vetoed",
+      "veto_code": "VETO_SUPPLY_SHORTFALL",
+      "energy_not_served_kwh": 236.2,
+      "battery_kwh": 0.0,
+      "worst_case_peak_hotspot_c": 76.0,
+      "summary": "VETO_SUPPLY_SHORTFALL: islanded supply 110 kW < demand 1055 kW"
+    },
+    {
+      "action_id": "plan_B",
+      "label": "Battery 400 kW, no shedding",
+      "verdict": "vetoed",
+      "veto_code": "VETO_SUPPLY_SHORTFALL",
+      "energy_not_served_kwh": 136.2,
+      "battery_kwh": 100.0,
+      "worst_case_peak_hotspot_c": 76.0,
+      "summary": "VETO_SUPPLY_SHORTFALL: islanded supply 510 kW < demand 1055 kW"
+    },
+    {
+      "action_id": "plan_C",
+      "label": "Battery 394 kW + shed Tier 3 + Tier 2 50%",
+      "verdict": "approved",
+      "veto_code": null,
+      "energy_not_served_kwh": 137.8,
+      "battery_kwh": 98.5,
+      "worst_case_peak_hotspot_c": 76.0,
+      "summary": "Approved by the guardrail"
+    },
+    {
+      "action_id": "plan_D",
+      "label": "Battery 394 kW + shed Tier 3 only",
+      "verdict": "vetoed",
+      "veto_code": "VETO_SUPPLY_SHORTFALL",
+      "energy_not_served_kwh": 137.8,
+      "battery_kwh": 98.5,
+      "worst_case_peak_hotspot_c": 76.0,
+      "summary": "VETO_SUPPLY_SHORTFALL: islanded supply 504 kW < demand 684 kW"
+    },
+    {
+      "action_id": "plan_E",
+      "label": "Battery 394 kW + homes 25%",
+      "verdict": "vetoed",
+      "veto_code": "VETO_SUPPLY_SHORTFALL",
+      "energy_not_served_kwh": 137.8,
+      "battery_kwh": 98.5,
+      "worst_case_peak_hotspot_c": 76.0,
+      "summary": "VETO_SUPPLY_SHORTFALL: islanded supply 504 kW < demand 579 kW"
+    },
+    {
+      "action_id": "plan_F",
+      "label": "Battery 300 kW + full shed, pump on",
+      "verdict": "vetoed",
+      "veto_code": "VETO_SUPPLY_SHORTFALL",
+      "energy_not_served_kwh": 161.2,
+      "battery_kwh": 75.0,
+      "worst_case_peak_hotspot_c": 76.0,
+      "summary": "VETO_SUPPLY_SHORTFALL: islanded supply 410 kW < demand 539 kW"
+    },
+    {
+      "action_id": "plan_G",
+      "label": "Battery 394 kW + pump 50%",
+      "verdict": "vetoed",
+      "veto_code": "VETO_SUPPLY_SHORTFALL",
+      "energy_not_served_kwh": 137.8,
+      "battery_kwh": 98.5,
+      "worst_case_peak_hotspot_c": 76.0,
+      "summary": "VETO_SUPPLY_SHORTFALL: islanded supply 504 kW < demand 522 kW"
+    }
+  ],
+  "decision": {
+    "selected_action_id": "plan_C",
+    "why": [
+      "Worst-case hot-spot 76.0 C stays within the 105 C limit",
+      "Feeders stay at or below 1.00 pu (Line B 0.52, Line C 0.56) and the tank stays at or above 2.76 m",
+      "It sheds 137.8 kWh, the least of any approved plan",
+      "It uses 98 kWh of battery"
+    ],
+    "rejected": [
+      {
+        "action_id": "plan_A",
+        "reason": "VETO_SUPPLY_SHORTFALL: islanded supply 110 kW < demand 1055 kW"
+      },
+      {
+        "action_id": "plan_B",
+        "reason": "VETO_SUPPLY_SHORTFALL: islanded supply 510 kW < demand 1055 kW"
+      },
+      {
+        "action_id": "plan_D",
+        "reason": "VETO_SUPPLY_SHORTFALL: islanded supply 504 kW < demand 684 kW"
+      },
+      {
+        "action_id": "plan_E",
+        "reason": "VETO_SUPPLY_SHORTFALL: islanded supply 504 kW < demand 579 kW"
+      },
+      {
+        "action_id": "plan_F",
+        "reason": "VETO_SUPPLY_SHORTFALL: islanded supply 410 kW < demand 539 kW"
+      },
+      {
+        "action_id": "plan_G",
+        "reason": "VETO_SUPPLY_SHORTFALL: islanded supply 504 kW < demand 522 kW"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "n": 1,
+      "text": "Discharge the battery at 394 kW to cover the peak"
+    },
+    {
+      "n": 2,
+      "text": "Throttle the EV hub by 60% (Tier 3)"
+    },
+    {
+      "n": 3,
+      "text": "Curtail cold storage to half load (Tier 3)"
+    },
+    {
+      "n": 4,
+      "text": "Pause the water pump (tank stays above its 2.4 m minimum)"
+    },
+    {
+      "n": 5,
+      "text": "Curtail homes by 50% (Tier 2, needs manager approval)"
+    },
+    {
+      "n": 6,
+      "text": "Curtail the school by 50% (Tier 2, needs manager approval)"
+    },
+    {
+      "n": 7,
+      "text": "Keep the hospital on its protected supply (Tier 1 is never curtailed)"
+    },
+    {
+      "n": 8,
+      "text": "Re-run the guardrail on the live state, apply, then monitor the 15-minute forecast"
+    }
+  ],
+  "approval": {
+    "required": true,
+    "status": "pending",
+    "channels": [
+      "dashboard",
+      "telegram"
+    ],
+    "deadline_real_s": 90,
+    "responded_by": null,
+    "fallback": {
+      "action_id": "plan_C",
+      "emergency_override": true,
+      "policy": "On rejection or no reply, run the best approved plan that needs no approval; if none exists and a breach is imminent or the grid is islanded, run the best approved plan as an emergency override. Tier 1 is never curtailed."
+    }
+  }
+}

@@ -1,0 +1,347 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AegisGrid Twin — 01 Playground</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#111111',
+        'on-primary': '#FFFFFF',
+        'cobalt-blue': '#0055FF',
+        'on-cobalt-blue': '#FFFFFF',
+        'signal-orange': '#FF4D00',
+        'signal-orange-text': '#AE3200',
+        'signal-orange-bg': '#FFEDE8',
+        'approved-green': '#0D8A4E',
+        'approved-text': '#00522B',
+        'approved-bg': '#EFFAF3',
+        'veto-red': '#D92D20',
+        'veto-text': '#93000A',
+        'veto-bg': '#FFEDEA',
+        'warn-amber': '#B45309',
+        'warn-bg': '#FEF3C7',
+        'hydro-cyan': '#0E7490',
+        'hydro-bg': '#ECFEFF',
+        'surface': '#FFFFFF',
+        'on-surface': '#111111',
+        'surface-canvas': '#F4F4F0',
+        'on-surface-canvas': '#111111',
+        'surface-cad': '#ECECE6',
+        'on-surface-cad': '#111111',
+        'surface-muted': '#E4E3DB',
+        'on-surface-muted': '#474742',
+        'muted': '#6E6E68',
+        'outline': '#D8D8D2',
+        'outline-strong': '#ACABA5',
+        'viewport-dark': '#141619',
+        'on-viewport-dark': '#F4F4F0',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '2px',
+        'DEFAULT': '2px',
+        'md': '2px',
+        'lg': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-2xs': '4px',
+        'gutter-xs': '8px',
+        'gutter-sm': '12px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '17px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-xs': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-toggle': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-surface-canvas text-on-surface font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- TOP BAR (48px) -->
+  <header class="bg-surface border-b border-outline flex items-center justify-between px-5 shrink-0" style="height: 48px;">
+    <div class="flex items-center gap-3">
+      <div class="w-3 h-3 bg-primary rounded-sm" aria-hidden="true"></div>
+      <span data-design-text-token="mono-md" class="font-mono text-mono-md font-semibold tracking-wider text-on-surface uppercase">AEGISGRID // TWIN</span>
+    </div>
+
+    <div class="flex items-center border border-outline rounded bg-surface-canvas divide-x divide-outline">
+      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface px-3 py-1.5 tabular-nums">Day 6 · 04:27</span>
+      <div class="flex items-center font-mono text-mono-xs tabular-nums">
+        <button type="button" class="px-2.5 py-1.5 bg-primary text-on-primary">1x</button>
+        <button type="button" class="px-2.5 py-1.5 text-muted hover:text-on-surface">2x</button>
+        <button type="button" class="px-2.5 py-1.5 text-muted hover:text-on-surface">5x</button>
+        <button type="button" class="px-2.5 py-1.5 text-muted hover:text-on-surface">12x</button>
+        <button type="button" class="px-2.5 py-1.5 text-muted hover:text-on-surface">24x</button>
+      </div>
+      <button type="button" aria-label="Pause simulation" class="px-3 py-1.5 text-on-surface hover:bg-surface-muted flex items-center justify-center">
+        <svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="2.5" y="2" width="2.2" height="8" fill="currentColor" stroke="none"></rect>
+          <rect x="7.3" y="2" width="2.2" height="8" fill="currentColor" stroke="none"></rect>
+        </svg>
+      </button>
+    </div>
+
+    <div class="flex items-center border border-outline rounded divide-x divide-outline bg-surface font-mono text-mono-xs tabular-nums">
+      <div class="px-3 py-1.5 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-signal-orange" aria-hidden="true"></span>
+        <span data-design-text-token="mono-xs" class="text-on-surface">HOT-SPOT: 95.9 °C / 105 °C</span>
+      </div>
+      <div class="px-3 py-1.5">
+        <span data-design-text-token="mono-xs" class="text-on-surface">GRID MODE: UTILITY</span>
+      </div>
+      <div class="px-3 py-1.5 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-approved-green" aria-hidden="true"></span>
+        <span data-design-text-token="mono-xs" class="text-on-surface">BACKEND: LIVE</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN SHELL -->
+  <div class="flex flex-1 min-h-0">
+
+    <!-- LABELLED LEFT NAVIGATION (208px) -->
+    <aside class="bg-surface border-r border-outline flex flex-col justify-between shrink-0" style="width: 208px;">
+      <nav class="flex flex-col py-2" aria-label="Primary">
+        <a href="../playground/Playground.html" class="relative flex items-center gap-2.5 px-4 py-2.5 bg-surface-canvas text-on-surface font-semibold text-label-lg">
+          <span class="absolute left-0 top-1.5 bottom-1.5 bg-signal-orange" style="width: 3px;" aria-hidden="true"></span>
+          <span data-design-text-token="label-lg">Playground</span>
+        </a>
+        <a href="../briefing-states/BriefingStates.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">Briefing States</span>
+        </a>
+        <a href="../refusal-state/RefusalState.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">Refusal State</span>
+        </a>
+        <a href="../thinking-playback/ThinkingPlayback.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">Thinking Playback</span>
+        </a>
+        <a href="../futures/Futures.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">Futures</span>
+        </a>
+        <a href="../physics-lab/PhysicsLab.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">Physics Lab</span>
+        </a>
+        <a href="../agent-thinking/AgentThinking.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">Agent Thinking</span>
+        </a>
+        <a href="../scenarios-benchmark/ScenariosBenchmark.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">Scenarios &amp; Benchmark</span>
+        </a>
+        <a href="../audit-replay/AuditReplay.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">Audit &amp; Replay</span>
+        </a>
+        <a href="../system-states/SystemStates.html" class="flex items-center gap-2.5 px-4 py-2.5 text-muted hover:text-on-surface text-label-lg">
+          <span data-design-text-token="label-lg">System States</span>
+        </a>
+      </nav>
+
+      <!-- Live Telemetry Summary in Nav Footer -->
+      <div class="border-t border-outline p-3 bg-surface-canvas font-mono text-mono-xs tabular-nums flex flex-col gap-1.5">
+        <div class="flex justify-between"><span class="text-muted">Ambient</span><span class="text-on-surface">34.2 °C</span></div>
+        <div class="flex justify-between"><span class="text-muted">Top-Oil</span><span class="text-on-surface">78.4 °C</span></div>
+        <div class="flex justify-between"><span class="text-muted">Solar</span><span class="text-on-surface">420 kW</span></div>
+        <div class="flex justify-between"><span class="text-muted">BESS</span><span class="text-on-surface">+120 kW · 74%</span></div>
+        <div class="flex justify-between"><span class="text-muted">Import</span><span class="text-on-surface">640 / 1000 kW</span></div>
+        <div class="flex justify-between"><span class="text-muted">Line B / C</span><span class="text-on-surface">0.92 / 0.48 pu</span></div>
+        <div class="flex justify-between"><span class="text-muted">Tank / Pump</span><span class="text-on-surface">5.6 m · 80%</span></div>
+        <div class="flex justify-between"><span class="text-muted">Gen / Fuel</span><span class="text-on-surface">OFF · 14.5 h</span></div>
+      </div>
+    </aside>
+
+    <!-- CENTER: DARK FRAMED 3D VIEWPORT + BOTTOM EVENT BAR -->
+    <main class="flex-1 flex flex-col min-w-0 p-5 gap-4">
+
+      <!-- Camera Focus Chips -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-muted uppercase mr-1">CAMERA:</span>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Transformer</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">BESS</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Solar</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Hospital</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">EV Hub</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Water Tank</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Utility Tie</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Homes</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">School</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-surface border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Cold Storage</button>
+        <button type="button" class="px-2.5 py-1 rounded bg-primary text-on-primary border border-primary font-mono text-mono-xs">Reset view</button>
+      </div>
+
+      <!-- Large Dark Framed 3D VIEWPORT Placeholder -->
+      <div class="relative flex-1 bg-viewport-dark border border-primary rounded flex flex-col justify-between p-5 min-h-0">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm font-semibold text-on-viewport-dark uppercase tracking-wider">3D VIEWPORT</span>
+            <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-outline">LIVE TOWN MICROGRID RENDER TARGET</span>
+          </div>
+          <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-on-viewport-dark border border-outline-strong px-2 py-0.5 rounded tabular-nums">OUTAGE: NO · STORM: 0.0</span>
+        </div>
+
+        <!-- Live Callouts on Assets inside 3D Viewport -->
+        <div class="grid grid-cols-3 gap-4 my-auto py-8">
+          <div class="bg-surface border border-outline rounded p-3 flex flex-col gap-1">
+            <span class="font-mono text-mono-xs font-semibold text-signal-orange-text">TRANSFORMER // TIER-0</span>
+            <span class="font-mono text-mono-sm text-on-surface tabular-nums">Hot-Spot 95.9 °C · Top-Oil 78.4 °C</span>
+            <span class="font-mono text-mono-xs text-muted tabular-nums">Line B 0.92 pu · Line C 0.48 pu</span>
+          </div>
+          <div class="bg-surface border border-outline rounded p-3 flex flex-col gap-1">
+            <span class="font-mono text-mono-xs font-semibold text-approved-text">BESS &amp; SOLAR // GENERATION</span>
+            <span class="font-mono text-mono-sm text-on-surface tabular-nums">BESS +120 kW (74% SoC) · Solar 420 kW</span>
+            <span class="font-mono text-mono-xs text-muted tabular-nums">Utility Tie 640 / 1000 kW · Gen OFF (14.5 h)</span>
+          </div>
+          <div class="bg-surface border border-outline rounded p-3 flex flex-col gap-1">
+            <span class="font-mono text-mono-xs font-semibold text-veto-text">HOSPITAL &amp; TELECOM // TIER 1</span>
+            <span class="font-mono text-mono-sm text-on-surface">Never curtailed (0% shed)</span>
+            <span class="font-mono text-mono-xs text-muted tabular-nums">Water Tank 5.6 m (min 2.4 / max 8) · Pump 80%</span>
+          </div>
+          <div class="bg-surface border border-outline rounded p-3 flex flex-col gap-1">
+            <span class="font-mono text-mono-xs font-semibold text-cobalt-blue">HOMES &amp; SCHOOL // TIER 2</span>
+            <span class="font-mono text-mono-sm text-on-surface">Curtailing requires manager approval</span>
+            <span class="font-mono text-mono-xs text-muted">Status: Nominal (0% curtailed)</span>
+          </div>
+          <div class="bg-surface border border-outline rounded p-3 flex flex-col gap-1">
+            <span class="font-mono text-mono-xs font-semibold text-on-surface">EV HUB &amp; COLD STORAGE // TIER 3</span>
+            <span class="font-mono text-mono-sm text-on-surface">Flexible (no approval required)</span>
+            <span class="font-mono text-mono-xs text-muted">EV Throttle 0% · Cold Storage ON</span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between font-mono text-mono-xs text-outline">
+          <span>[3D CANVAS MOUNT: TOWN_MICROGRID_V2]</span>
+          <span>Click any camera focus chip above to orbit asset</span>
+        </div>
+      </div>
+
+      <!-- Bottom: Event Chips + Text Box -->
+      <div class="bg-surface border border-outline rounded p-3 flex items-center gap-3">
+        <div class="flex items-center gap-2 shrink-0">
+          <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-muted uppercase">EVENTS:</span>
+          <button type="button" class="px-3 py-1.5 rounded bg-surface-canvas border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Heatwave</button>
+          <button type="button" class="px-3 py-1.5 rounded bg-surface-canvas border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Storm</button>
+          <button type="button" class="px-3 py-1.5 rounded bg-surface-canvas border border-outline hover:border-primary font-mono text-mono-xs text-on-surface">Blackout</button>
+          <button type="button" class="px-3 py-1.5 rounded bg-signal-orange-bg border border-signal-orange font-mono text-mono-xs text-signal-orange-text font-semibold">Line B fault</button>
+        </div>
+        <input type="text" placeholder="Describe event or command (e.g. Heatwave 41 C at 14:00)..." class="flex-1 bg-surface-canvas border border-outline rounded px-3 py-1.5 font-mono text-mono-sm text-on-surface placeholder:text-muted focus:border-cobalt-blue focus:ring-0">
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="px-5 py-1.5 bg-primary text-on-primary rounded border border-primary font-mono text-mono-sm uppercase tracking-wider">
+          <span data-design-text-token="mono-sm">PREVIEW</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- RIGHT COLUMN: Briefing & Decision Card + Agent Feed (400px) -->
+    <aside class="bg-surface border-l border-outline flex flex-col shrink-0" style="width: 400px;">
+      <!-- Briefing & Decision Card -->
+      <section class="p-4 border-b border-outline flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="mono-sm" class="font-mono text-mono-sm font-semibold text-on-surface uppercase">BRIEFING &amp; DECISION</h2>
+          <span data-design-text-token="mono-xs" class="font-mono text-mono-xs px-2 py-0.5 rounded bg-approved-bg text-approved-text border border-approved-green">STANDBY</span>
+        </div>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">
+          Grid nominal. Transformer hot-spot at 95.9 °C (below 105 °C limit). Waiting for event trigger or operator command.
+        </p>
+        <div class="flex items-center gap-2 font-mono text-mono-xs">
+          <span class="px-2 py-0.5 rounded bg-surface-canvas border border-outline text-muted">parser: keyword</span>
+          <span class="px-2 py-0.5 rounded bg-surface-canvas border border-outline text-muted">narration: template</span>
+        </div>
+      </section>
+
+      <!-- Agent Feed -->
+      <section class="p-4 flex-1 flex flex-col gap-3 overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="mono-sm" class="font-mono text-mono-sm font-semibold text-on-surface uppercase">AGENT FEED</h2>
+          <span data-design-text-token="mono-xs" class="font-mono text-mono-xs text-muted">4 SOURCES</span>
+        </div>
+
+        <div class="flex flex-col divide-y divide-outline border-t border-b border-outline">
+          <div class="py-3 flex flex-col gap-1">
+            <div class="flex items-center justify-between font-mono text-mono-xs">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-primary text-on-primary font-semibold">Planner</span>
+                <span class="text-muted uppercase">info</span>
+              </div>
+              <span class="text-muted tabular-nums">04:27:10</span>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Generated 60 candidate action sets across BESS (-400..400 kW), EV throttle, and pump %.</p>
+          </div>
+
+          <div class="py-3 flex flex-col gap-1">
+            <div class="flex items-center justify-between font-mono text-mono-xs">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-approved-bg border border-approved-green text-approved-text font-semibold">Guardrail</span>
+                <span class="text-muted uppercase">info</span>
+              </div>
+              <span class="text-muted tabular-nums">04:27:11</span>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">41 approved, 19 vetoed (VETO_HOTSPOT: 12, VETO_LINE_B_AMPACITY: 7).</p>
+          </div>
+
+          <div class="py-3 flex flex-col gap-1">
+            <div class="flex items-center justify-between font-mono text-mono-xs">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-surface-canvas border border-outline text-on-surface font-semibold">Narrator</span>
+                <span class="text-muted uppercase">briefing</span>
+              </div>
+              <span class="text-muted tabular-nums">04:27:12</span>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Briefing prepared using AI narration for plan_A (worst-case 89.2 °C, 0 kWh ENS).</p>
+          </div>
+
+          <div class="py-3 flex flex-col gap-1">
+            <div class="flex items-center justify-between font-mono text-mono-xs">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-warn-bg border border-warn-amber text-warn-amber font-semibold">Approval</span>
+                <span class="text-muted uppercase">warning</span>
+              </div>
+              <span class="text-muted tabular-nums">04:27:14</span>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Dashboard and Telegram channels armed. First answer wins within 90 s window.</p>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+
+</body></html>

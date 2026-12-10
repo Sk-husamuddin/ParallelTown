@@ -1,0 +1,2160 @@
+{
+  "meta": {
+    "name": "AegisGrid Twin Integration Contract",
+    "version": "2.7.0",
+    "locked": "2026-12-09",
+    "units": "kW, kVA, C, m, pu (per-unit as fraction)",
+    "owners": {
+      "backend": "Husamuddin",
+      "3d_frontend": "Sadik",
+      "assets_scenarios_pitch": "Nikhil"
+    },
+    "freeze_rule": "After freeze, any change = message in group + same-day update of this file.",
+    "changelog": {
+      "2.2.0": [
+        "MicrogridState + sim_hour (0..24) and storm_intensity (0..1), both required",
+        "timestamp_sim_min max raised 1440 -> 144000 so the loop can run for days (monotonic since /reset)",
+        "solar_kw is now clock- and weather-driven: solar_clear_kw(sim_hour) * (1 - 0.9*storm_intensity)",
+        "visual_thresholds + Day/Night Cycle, Storm Weather Layer, River Level",
+        "scenario parameter blocks + start_hour, storm_intensity",
+        "new mocks: storm (dusk) and night; existing mocks carry sim_hour/storm_intensity",
+        "WebSocket sim_speed unit defined; no new endpoints"
+      ],
+      "2.3.0": [
+        "ManagerBriefing + AgentMessage schemas: the agent explains the problem, options weighed, why it chose one, and the steps it will run",
+        "constants.approval: manager approval over dashboard and Telegram, deadline, fallback when the manager rejects or does not reply",
+        "constants.veto_codes: full list incl. new VETO_SUPPLY_SHORTFALL (islanded supply below demand)",
+        "WebSocket agent_messages items are now AgentMessage; /apply with manager_approved=false is a rejection of a pending approval",
+        "briefing mocks under mocks/briefings/ (kept out of mocks/*.json, which are MicrogridState only)"
+      ],
+      "2.4.0": [
+        "PlanTrace schema + required PlanResponse.trace: the ordered, real steps of the agent's work (detect, generate, simulate, guardrail, rank, select, approval) so the UI can show the agent thinking and replay it",
+        "trace.elapsed_ms is real backend time and is EXCLUDED from the replay hash (like compute_ms); /replay returns the original stored trace",
+        "UI flow (frontend only): boot screen, full-screen Playground with sidebar, tiles revealed only after the agent has finished thinking"
+      ],
+      "2.5.0": [
+        "Add constants.thermal and constants.worst_case (ACCEPTED); resolved open questions: FPS threshold is a frontend concern (below 30 FPS average over 3 s), manager-approval boundary confirmed as outage_active OR Tier-2 curtailment > 0",
+        "Add JSON schemas for POST /event, POST /scenarios/generate, POST /benchmark request/response",
+        "GET /replay/{id}?recompute=true: re-run planner from stored state + seed and compare hash with stored"
+      ],
+      "2.6.0": [
+        "LLM + Telegram integration (Phase 9): additive optional fields only",
+        "EventResponse gains optional `parser` field: \"fast_path\" | \"llm\" | \"refused\" (how the /event text was parsed)",
+        "ManagerBriefing gains optional `narration_source` field: \"llm\" | \"template\" (how the briefing narration was produced)",
+        "Nothing existing changes shape; frontend keeps working against v2.5.0 payloads"
+      ],
+      "2.7.0": [
+        "guardrails array added to MicrogridState and every plan result (nominal/worst_case) in PlanResponse",
+        "GuardrailItem schema: {id, label, value, limit, margin, status: ok|warn|breach} for 9 monitored limits",
+        "constants.guardrail_ids: list of 9 guardrail IDs for the frontend",
+        "New scenario parameters: pump_available, fuel_hours, river_inflow, utility_available, ambient_c override, line_fault for B/C",
+        "Native scenario ids: heatwave, outage_fuel, monsoon_pump, compound_disaster (with stages list)",
+        "Every preset has at least one guardrail-approved plan; unsolvable stages name failing guardrail id"
+      ]
+    }
+  },
+  "constants": {
+    "power_factor": 0.95,
+    "transformer_kva": 1000,
+    "transformer_kw_basis": 950.0,
+    "hotspot_limit_c": 105.0,
+    "feeder_rating_kva": {
+      "line_b": 700,
+      "line_c": 450
+    },
+    "line_c_base_kva": 81.0,
+    "feeder_split": {
+      "line_b": 0.68,
+      "line_c": 0.32
+    },
+    "tank": {
+      "max_m": 8.0,
+      "min_m": 2.4,
+      "area_m2": 25.0,
+      "q_pump_max_m3s": 0.1,
+      "q_draw_m3s": 0.04
+    },
+    "bess": {
+      "energy_kwh": 1000.0,
+      "eta_chg": 0.96,
+      "eta_dis": 0.96,
+      "max_kw": 400
+    },
+    "generator": {
+      "kw": 150.0,
+      "fuel_start_h": 8.0,
+      "burn_h_per_sim_h_when_active": 1.0
+    },
+    "caps": {
+      "ev_throttle_pct": 0.6,
+      "homes_curtail_pct": 0.5,
+      "school_curtail_pct": 0.5
+    },
+    "cold_storage_kw": {
+      "normal": 120.0,
+      "curtailed": 60.0
+    },
+    "guardrail_ids": [
+      "GR_HOTSPOT",
+      "GR_LINE_B",
+      "GR_LINE_C",
+      "GR_TANK",
+      "GR_BESS_SOC",
+      "GR_BESS_POWER",
+      "GR_IMPORT",
+      "GR_FUEL",
+      "GR_VOLTAGE"
+    ],
+    "clock": {
+      "loop": true,
+      "day_sim_min": 1440,
+      "sim_speed_unit": "sim_speed 1.0 = 1 sim-minute per real second (WS state_tick at 1 Hz)",
+      "allowed_sim_speeds": [
+        1,
+        2,
+        5,
+        12,
+        24
+      ],
+      "default_sim_speed": 12,
+      "note": "At 12x a full day takes 120 real seconds."
+    },
+    "solar": {
+      "peak_kw": 300.0,
+      "sunrise_h": 6.0,
+      "sunset_h": 18.0,
+      "storm_derate": 0.9
+    },
+    "daylight": {
+      "smoothstep_sunrise": [
+        5.5,
+        6.5
+      ],
+      "smoothstep_sunset": [
+        17.5,
+        18.5
+      ]
+    },
+    "approval": {
+      "channels": [
+        "dashboard",
+        "telegram"
+      ],
+      "deadline_real_s": 90,
+      "deadline_real_s_range": [
+        15,
+        600
+      ],
+      "requires_approval_when": "outage_active == true OR homes_curtail_pct > 0 OR school_curtail_pct > 0 (Tier 2). Tier 3 (EV hub, cold storage), BESS, pump and reroute never need approval.",
+      "on_reject_or_timeout": "Run the best guardrail-approved plan that needs no approval. If none exists and (outage_active OR minutes_to_breach <= 15), run the best approved plan as an emergency override. Otherwise hold the state and escalate (repeat the message).",
+      "never": "Tier 1 (hospital, telecom) is never curtailed, with or without approval",
+      "always_revalidate": "Every execution (approved, rejected-fallback, timeout) re-runs the guardrail on the LIVE state first",
+      "first_answer_wins": "Dashboard and Telegram resolve the same pending approval; the first answer wins, later answers are ignored",
+      "telegram": {
+        "long_poll_s": 25,
+        "send_timeout_s": 2.0,
+        "max_chars": 3500,
+        "callback_data": "a:<briefing_id>:y|n",
+        "only_manager_ids_may_decide": true,
+        "disabled_when_env_missing": [
+          "TELEGRAM_BOT_TOKEN",
+          "TELEGRAM_CHAT_ID"
+        ]
+      }
+    },
+    "veto_codes": {
+      "VETO_HOTSPOT": "worst-case hot-spot above 105 C",
+      "VETO_LINE_B_AMPACITY": "Line B above 1.00 pu",
+      "VETO_LINE_C_AMPACITY": "Line C above 1.00 pu",
+      "VETO_TANK_MIN": "tank below 2.4 m",
+      "VETO_TIER1_IMMUTABLE": "attempt to curtail hospital/telecom",
+      "VETO_SUPPLY_SHORTFALL": "islanded supply below demand",
+      "VETO_IMPORT_LIMIT": "import above the scenario limit",
+      "VETO_BESS_LIMIT": "BESS power or SoC outside limits",
+      "REFUSED_OUT_OF_SCOPE": "out-of-range or unmodeled request (HTTP 422)"
+    },
+    "thermal": {
+      "status": "ACCEPTED",
+      "x": 0.8,
+      "y": 1.6,
+      "k11": 1.0,
+      "k22": 2.0,
+      "tau_w_min": 4,
+      "tau_o_min": 180,
+      "d_theta_or_k": 55.0,
+      "h_gr_k": 23.0,
+      "r": 5.0
+    },
+    "worst_case": {
+      "status": "ACCEPTED",
+      "ambient_ramp_factor": 1.33,
+      "ev_load_factor": 1.10,
+      "homes_load_factor": 1.10
+    },
+    "trace_stages": [
+      "detect",
+      "generate",
+      "simulate_nominal",
+      "simulate_worst",
+      "guardrail",
+      "rank",
+      "select",
+      "approval"
+    ]
+  },
+  "formulas": {
+    "bus_demand_kw": "sum(consumer kW) with hospital_kw included only while gen_active == false",
+    "feeder_loading": "P = abs(bus_demand_kw - solar_kw - bess_kw) in ALL states; S = P/0.95; normal: line_b_pu = 0.68*S/700, line_c_pu = (0.32*S + 81)/450; line_b_fault + reroute: line_b_pu = 0.0, line_c_pu = (S + 81)/450",
+    "import_kw": "P when outage_active == false; 0 when outage_active == true",
+    "load_pu": "import_kw / 950.0",
+    "tank_dynamics": "dh/dt = (pump_pct*0.10 - 0.04)/25.0 m/s (draw only 0.04 if pump paused)",
+    "bess_soc": "dSoC = -(bess_kw * dt_h) / (1000 * 0.96)",
+    "generator": "gen_active == outage_active; gen_kw = 150 if active else 0; fuel_hours -= dt_h while active",
+    "aging_factor": "2 ** ((hotspot_c - 98.0) / 6.0)   (IEC 60076-7 relative aging rate)",
+    "ev_hub_kw": "ev_raw_kw * (1 - ev_throttle_pct)",
+    "rank_key": "(round(ENS_kwh,3), round(0.25*abs(bess_kw),3), round(worst_case_peak_hotspot_c,2)); LOWER is better; sort by the TUPLE",
+    "score": "1e12*O1 + 1e6*O2 + O3  -- DISPLAY ONLY (float precision ~0.06 at large ENS); never sort on it",
+    "sim_hour": "(start_hour + timestamp_sim_min/60) mod 24 ; start_hour comes from the scenario parameter block",
+    "solar_clear_kw": "300 * max(0, sin(pi * (sim_hour - 6) / 12))   (zero before 06:00 and after 18:00)",
+    "solar_kw": "solar_clear_kw(sim_hour) * (1 - 0.9 * storm_intensity)",
+    "daylight_factor": "daylight = smoothstep(5.5, 6.5, h) * (1 - smoothstep(17.5, 18.5, h));  theme_t = 1 - daylight  (0 = full day, 1 = full night)",
+    "sim_hour_render": "(sim_hour + (now_ms - tick_received_ms)/1000 * sim_speed/60) mod 24 while sim_running; frontend interpolates between 1 Hz ticks",
+    "diurnal_profiles": "ambient_c and the load multipliers (homes evening peak, EV night charging, school off-hours) follow engine-defined diurnal profiles; solar is the only profile fixed by this contract"
+  },
+  "asset_registry": [
+    {
+      "n": "01",
+      "asset_id": "terrain_slab",
+      "sub_mesh": "terrain_surface",
+      "driving_fields": "ambient_c",
+      "visual_behavior": "Base matte slate tint shifts slightly warmer above 40.0 C."
+    },
+    {
+      "n": "01",
+      "asset_id": "terrain_slab",
+      "sub_mesh": "river_channel",
+      "driving_fields": "intake_restricted",
+      "visual_behavior": "Water tint shifts from clear blue (false) to turbid silt-teal (true)."
+    },
+    {
+      "n": "01",
+      "asset_id": "terrain_slab",
+      "sub_mesh": "road_network",
+      "driving_fields": "outage_active",
+      "visual_behavior": "Streetlight emissive strips remain active (false) or dim to emergency amber (true)."
+    },
+    {
+      "n": "02",
+      "asset_id": "substation_yard",
+      "sub_mesh": "concrete_pad",
+      "driving_fields": "verdict",
+      "visual_behavior": "Ambient pad trim reflects nominal slate or fault warning accent."
+    },
+    {
+      "n": "02",
+      "asset_id": "substation_yard",
+      "sub_mesh": "perimeter_fence",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static structural mesh shared across all 8 viewports."
+    },
+    {
+      "n": "02",
+      "asset_id": "substation_yard",
+      "sub_mesh": "gantry_busbars",
+      "driving_fields": "bus_voltage_pu, load_pu",
+      "visual_behavior": "Emissive busbar glow scales with load_pu; flashes amber if bus_voltage_pu < 0.95."
+    },
+    {
+      "n": "03",
+      "asset_id": "transformer_1mva",
+      "sub_mesh": "transformer_body",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static matte grey steel tank and conservator mesh."
+    },
+    {
+      "n": "03",
+      "asset_id": "transformer_1mva",
+      "sub_mesh": "radiator_fins",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static vertical fin array geometry."
+    },
+    {
+      "n": "03",
+      "asset_id": "transformer_1mva",
+      "sub_mesh": "transformer_winding_glow",
+      "driving_fields": "hotspot_c",
+      "visual_behavior": "Core emissive is #00E5FF (< 95.0 C), interpolates #00E5FF -> #FF6200 (95.0-105.0 C), snaps #FF1744 (> 105.0 C)."
+    },
+    {
+      "n": "03",
+      "asset_id": "transformer_1mva",
+      "sub_mesh": "warning_ring",
+      "driving_fields": "hotspot_c, verdict",
+      "visual_behavior": "Base ring pulses crimson (#FF1744) when hotspot_c > 105.0 or verdict == 'vetoed'."
+    },
+    {
+      "n": "04",
+      "asset_id": "utility_tie",
+      "sub_mesh": "transmission_pylons",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static lattice pylons."
+    },
+    {
+      "n": "04",
+      "asset_id": "utility_tie",
+      "sub_mesh": "utility_breaker_status",
+      "driving_fields": "outage_active, import_kw",
+      "visual_behavior": "Breaker indicator glows cyan (outage_active == false) or open-circuit red (true)."
+    },
+    {
+      "n": "05",
+      "asset_id": "solar_array",
+      "sub_mesh": "solar_frames",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static mounting racks."
+    },
+    {
+      "n": "05",
+      "asset_id": "solar_array",
+      "sub_mesh": "pv_panels_emissive",
+      "driving_fields": "solar_kw",
+      "visual_behavior": "Panel specular sheen and emissive intensity scale linearly with solar_kw / 300.0."
+    },
+    {
+      "n": "06",
+      "asset_id": "battery_bess",
+      "sub_mesh": "bess_containers[0..2]",
+      "driving_fields": "bess_kw",
+      "visual_behavior": "Container status vents glow emerald on discharge (> 0), blue on charge (< 0), dim at 0."
+    },
+    {
+      "n": "06",
+      "asset_id": "battery_bess",
+      "sub_mesh": "bess_soc_bar",
+      "driving_fields": "bess_soc",
+      "visual_behavior": "Vertical bar scale.y = bess_soc (0.15 to 0.95); turns amber below 0.25."
+    },
+    {
+      "n": "07",
+      "asset_id": "hospital_tier1",
+      "sub_mesh": "hospital_building",
+      "driving_fields": "hospital_kw, outage_active",
+      "visual_behavior": "Always illuminated at 150.0 kW; shifts from utility bus (#FFF8E1) to dedicated generator bus (#E0F7FA) on outage_active == true; never AI-curtailed."
+    },
+    {
+      "n": "07",
+      "asset_id": "hospital_tier1",
+      "sub_mesh": "helipad_pad",
+      "driving_fields": "outage_active, gen_active",
+      "visual_behavior": "Perimeter H-lights stay at full intensity (1.8) when outage_active == true & gen_active == true, contrasting with dimmed town streetlights."
+    },
+    {
+      "n": "07",
+      "asset_id": "hospital_tier1",
+      "sub_mesh": "clinic_telecom_tower",
+      "driving_fields": "clinic_telecom_kw",
+      "visual_behavior": "Tower beacon glows green (80.0 kW active) or amber (< 80.0 kW manager-shed)."
+    },
+    {
+      "n": "08",
+      "asset_id": "dedicated_generator",
+      "sub_mesh": "diesel_gen_housing",
+      "driving_fields": "gen_active, gen_kw",
+      "visual_behavior": "Cold/idle when gen_active == false (0.0 kW); exhaust heat shimmer and vibration active when gen_active == true (150.0 kW)."
+    },
+    {
+      "n": "08",
+      "asset_id": "dedicated_generator",
+      "sub_mesh": "gen_status_beacon",
+      "driving_fields": "gen_active, gen_fuel_hours",
+      "visual_behavior": "Standby cyan (#00E5FF) when gen_active == false; active green (#00E676) when gen_active == true & gen_fuel_hours >= 2.0; low-fuel amber (#FF9100) when < 2.0 h."
+    },
+    {
+      "n": "09",
+      "asset_id": "homes_block",
+      "sub_mesh": "residential_houses[0..5]",
+      "driving_fields": "homes_curtail_pct",
+      "visual_behavior": "Windows dim sequentially from index 5 down: ceil(homes_curtail_pct * 6) houses dimmed."
+    },
+    {
+      "n": "10",
+      "asset_id": "school_block",
+      "sub_mesh": "school_building",
+      "driving_fields": "school_curtail_pct",
+      "visual_behavior": "Classroom window emissive intensity scales by 1.0 - school_curtail_pct."
+    },
+    {
+      "n": "11",
+      "asset_id": "cold_storage",
+      "sub_mesh": "warehouse_body",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static teal-roofed warehouse geometry."
+    },
+    {
+      "n": "11",
+      "asset_id": "cold_storage",
+      "sub_mesh": "loading_trucks",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static dock vehicles."
+    },
+    {
+      "n": "11",
+      "asset_id": "cold_storage",
+      "sub_mesh": "cold_storage_beacon",
+      "driving_fields": "cold_storage_curtailed",
+      "visual_behavior": "Roof beacon glows cyan (false, 120 kW) or amber eco-hold (true, 60 kW)."
+    },
+    {
+      "n": "12",
+      "asset_id": "ev_charging_hub",
+      "sub_mesh": "ev_canopy",
+      "driving_fields": "ev_hub_kw",
+      "visual_behavior": "Canopy strip brightness scales with ev_hub_kw / 460.0."
+    },
+    {
+      "n": "12",
+      "asset_id": "ev_charging_hub",
+      "sub_mesh": "ev_bays[0..5]",
+      "driving_fields": "ev_throttle_pct",
+      "visual_behavior": "Individual bays 0..5 dim sequentially from index 5 down: ceil(ev_throttle_pct * 6) bays dimmed."
+    },
+    {
+      "n": "13",
+      "asset_id": "water_pump_house",
+      "sub_mesh": "intake_weir",
+      "driving_fields": "intake_restricted",
+      "visual_behavior": "Weir gate bar lowers and turns amber when intake_restricted == true."
+    },
+    {
+      "n": "13",
+      "asset_id": "water_pump_house",
+      "sub_mesh": "pump_house_body",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static pump house structure."
+    },
+    {
+      "n": "13",
+      "asset_id": "water_pump_house",
+      "sub_mesh": "pump_status_glow",
+      "driving_fields": "pump_pct",
+      "visual_behavior": "Emissive manifold brightness scales linearly with pump_pct (0.0 when paused)."
+    },
+    {
+      "n": "14",
+      "asset_id": "elevated_tank_and_conduits",
+      "sub_mesh": "tank_lattice_legs",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Static steel support tower."
+    },
+    {
+      "n": "14",
+      "asset_id": "elevated_tank_and_conduits",
+      "sub_mesh": "tank_shell",
+      "driving_fields": "none (static)",
+      "visual_behavior": "Translucent outer tank cylinder (opacity: 0.35)."
+    },
+    {
+      "n": "14",
+      "asset_id": "elevated_tank_and_conduits",
+      "sub_mesh": "tank_water_fill",
+      "driving_fields": "tank_m, tank_max_m, tank_min_m",
+      "visual_behavior": "scale.y = tank_m / tank_max_m; turns crimson when tank_m < tank_min_m."
+    },
+    {
+      "n": "14",
+      "asset_id": "elevated_tank_and_conduits",
+      "sub_mesh": "power_tubes",
+      "driving_fields": "import_kw, bess_kw, line_b_pu, line_c_pu, line_b_fault",
+      "visual_behavior": "UV u=0 at bus, u=1 at BESS; +speed moves bus->BESS (charge), -speed moves BESS->bus (discharge); Line B/C turn red if > 1.0 pu or faulted."
+    },
+    {
+      "n": "14",
+      "asset_id": "elevated_tank_and_conduits",
+      "sub_mesh": "water_pipes",
+      "driving_fields": "pump_pct, intake_restricted",
+      "visual_behavior": "Blue flow particle speed scales with pump_pct * (intake_restricted ? 0.5 : 1.0)."
+    }
+  ],
+  "schemas": {
+    "MicrogridState": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/microgrid_state.json",
+      "title": "MicrogridState",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "tile_id",
+        "timestamp_sim_min",
+        "ambient_c",
+        "top_oil_c",
+        "hotspot_c",
+        "load_pu",
+        "bus_voltage_pu",
+        "tank_m",
+        "tank_min_m",
+        "tank_max_m",
+        "pump_pct",
+        "intake_restricted",
+        "water_pump_kw",
+        "ev_raw_kw",
+        "ev_throttle_pct",
+        "ev_hub_kw",
+        "cold_storage_curtailed",
+        "cold_storage_kw",
+        "hospital_kw",
+        "clinic_telecom_kw",
+        "homes_kw",
+        "homes_curtail_pct",
+        "school_kw",
+        "school_curtail_pct",
+        "bus_demand_kw",
+        "solar_kw",
+        "bess_kw",
+        "bess_soc",
+        "outage_active",
+        "gen_active",
+        "gen_kw",
+        "gen_fuel_hours",
+        "import_kw",
+        "line_b_pu",
+        "line_c_pu",
+        "line_b_fault",
+        "aging_factor",
+        "verdict",
+        "sim_hour",
+        "storm_intensity",
+        "guardrails"
+      ],
+      "properties": {
+        "scenario_id": {
+          "type": "string"
+        },
+        "tile_id": {
+          "type": "string",
+          "enum": [
+            "plan_A",
+            "plan_B",
+            "plan_C",
+            "plan_D",
+            "plan_E",
+            "plan_F",
+            "plan_G",
+            "LIVE"
+          ]
+        },
+        "timestamp_sim_min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 144000,
+          "description": "Sim minutes since the last /reset. Monotonic (does NOT wrap at 24 h)."
+        },
+        "ambient_c": {
+          "type": "number",
+          "minimum": 15.0,
+          "maximum": 52.0
+        },
+        "top_oil_c": {
+          "type": "number",
+          "minimum": 25.0,
+          "maximum": 105.0
+        },
+        "hotspot_c": {
+          "type": "number",
+          "minimum": 30.0,
+          "maximum": 130.0
+        },
+        "load_pu": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.5
+        },
+        "bus_voltage_pu": {
+          "type": "number",
+          "minimum": 0.85,
+          "maximum": 1.05
+        },
+        "tank_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 8.0
+        },
+        "tank_min_m": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 4.0
+        },
+        "tank_max_m": {
+          "type": "number",
+          "minimum": 6.0,
+          "maximum": 10.0
+        },
+        "pump_pct": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "intake_restricted": {
+          "type": "boolean"
+        },
+        "water_pump_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 35.0
+        },
+        "ev_raw_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 600.0
+        },
+        "ev_throttle_pct": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.6
+        },
+        "ev_hub_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 600.0
+        },
+        "cold_storage_curtailed": {
+          "type": "boolean"
+        },
+        "cold_storage_kw": {
+          "type": "number",
+          "minimum": 60.0,
+          "maximum": 120.0
+        },
+        "hospital_kw": {
+          "type": "number",
+          "minimum": 150.0,
+          "maximum": 150.0
+        },
+        "clinic_telecom_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 80.0
+        },
+        "homes_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 300.0
+        },
+        "homes_curtail_pct": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.5
+        },
+        "school_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 60.0
+        },
+        "school_curtail_pct": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.5
+        },
+        "bus_demand_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1300.0,
+          "description": "Demand served from the main bus (kW) = sum of consumer kW fields, EXCLUDING hospital_kw while gen_active == true."
+        },
+        "solar_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 300.0
+        },
+        "bess_kw": {
+          "type": "number",
+          "minimum": -400.0,
+          "maximum": 400.0
+        },
+        "bess_soc": {
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 0.95
+        },
+        "outage_active": {
+          "type": "boolean"
+        },
+        "gen_active": {
+          "type": "boolean"
+        },
+        "gen_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 200.0
+        },
+        "gen_fuel_hours": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 24.0
+        },
+        "import_kw": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1000.0
+        },
+        "line_b_pu": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.5
+        },
+        "line_c_pu": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 3.0,
+          "description": "Up to 3.0 so a rerouted/overloaded Line C can be represented."
+        },
+        "line_b_fault": {
+          "type": "boolean"
+        },
+        "aging_factor": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 50.0
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "vetoed"
+          ]
+        },
+        "sim_hour": {
+          "type": "number",
+          "minimum": 0.0,
+          "exclusiveMaximum": 24.0,
+          "description": "Sim clock hour-of-day = (scenario start_hour + timestamp_sim_min/60) mod 24. Drives day/night and solar."
+        },
+        "storm_intensity": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "0 = clear, 1 = full storm. Drives rain, clouds, river rise and solar derate."
+        },
+        "guardrails": {
+          "type": "array",
+          "description": "Guardrail status for each monitored limit. Computed by the same guardrail code that vetoes plans.",
+          "items": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://aegisgrid.local/schemas/guardrail_item.json",
+            "title": "GuardrailItem",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "value",
+              "limit",
+              "margin",
+              "status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "GR_HOTSPOT",
+                  "GR_LINE_B",
+                  "GR_LINE_C",
+                  "GR_TANK",
+                  "GR_BESS_SOC",
+                  "GR_BESS_POWER",
+                  "GR_IMPORT",
+                  "GR_FUEL",
+                  "GR_VOLTAGE"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              },
+              "limit": {
+                "type": "number"
+              },
+              "margin": {
+                "type": "number",
+                "description": "Signed distance from limit (positive = safe, negative = breach)."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "warn",
+                  "breach"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "CandidatePlan": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/candidate_plan.json",
+      "title": "CandidatePlan",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id",
+        "label",
+        "parameters",
+        "nominal_result",
+        "worst_case_result",
+        "verdict",
+        "veto_reason",
+        "score",
+        "timeline",
+        "final_state"
+      ],
+      "properties": {
+        "action_id": {
+          "type": "string",
+          "enum": [
+            "plan_A",
+            "plan_B",
+            "plan_C",
+            "plan_D",
+            "plan_E",
+            "plan_F",
+            "plan_G",
+            "LIVE"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bess_kw",
+            "ev_throttle_pct",
+            "cold_storage_curtailed",
+            "pump_pct",
+            "homes_curtail_pct",
+            "school_curtail_pct",
+            "reroute_to_line_c"
+          ],
+          "properties": {
+            "bess_kw": {
+              "type": "number",
+              "minimum": -400.0,
+              "maximum": 400.0
+            },
+            "ev_throttle_pct": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.6
+            },
+            "cold_storage_curtailed": {
+              "type": "boolean"
+            },
+            "pump_pct": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0
+            },
+            "homes_curtail_pct": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.5
+            },
+            "school_curtail_pct": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.5
+            },
+            "reroute_to_line_c": {
+              "type": "boolean"
+            }
+          }
+        },
+        "nominal_result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "peak_hotspot_c",
+            "max_line_b_pu",
+            "max_line_c_pu",
+            "min_voltage_pu",
+            "min_tank_m",
+            "energy_not_served_kwh",
+            "guardrails"
+          ],
+          "properties": {
+            "peak_hotspot_c": {
+              "type": "number"
+            },
+            "max_line_b_pu": {
+              "type": "number"
+            },
+            "max_line_c_pu": {
+              "type": "number"
+            },
+            "min_voltage_pu": {
+              "type": "number"
+            },
+            "min_tank_m": {
+              "type": "number"
+            },
+            "energy_not_served_kwh": {
+              "type": "number"
+            },
+            "guardrails": {
+              "type": "array",
+              "items": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "https://aegisgrid.local/schemas/guardrail_item.json",
+                "title": "GuardrailItem",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "label",
+                  "value",
+                  "limit",
+                  "margin",
+                  "status"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "enum": [
+                      "GR_HOTSPOT",
+                      "GR_LINE_B",
+                      "GR_LINE_C",
+                      "GR_TANK",
+                      "GR_BESS_SOC",
+                      "GR_BESS_POWER",
+                      "GR_IMPORT",
+                      "GR_FUEL",
+                      "GR_VOLTAGE"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "limit": {
+                    "type": "number"
+                  },
+                  "margin": {
+                    "type": "number",
+                    "description": "Signed distance from limit (positive = safe, negative = breach)."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "warn",
+                      "breach"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "worst_case_result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "peak_hotspot_c",
+            "max_line_b_pu",
+            "max_line_c_pu",
+            "min_voltage_pu",
+            "min_tank_m",
+            "energy_not_served_kwh",
+            "guardrails"
+          ],
+          "properties": {
+            "peak_hotspot_c": {
+              "type": "number"
+            },
+            "max_line_b_pu": {
+              "type": "number"
+            },
+            "max_line_c_pu": {
+              "type": "number"
+            },
+            "min_voltage_pu": {
+              "type": "number"
+            },
+            "min_tank_m": {
+              "type": "number"
+            },
+            "energy_not_served_kwh": {
+              "type": "number"
+            },
+            "guardrails": {
+              "type": "array",
+              "items": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "https://aegisgrid.local/schemas/guardrail_item.json",
+                "title": "GuardrailItem",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "label",
+                  "value",
+                  "limit",
+                  "margin",
+                  "status"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "enum": [
+                      "GR_HOTSPOT",
+                      "GR_LINE_B",
+                      "GR_LINE_C",
+                      "GR_TANK",
+                      "GR_BESS_SOC",
+                      "GR_BESS_POWER",
+                      "GR_IMPORT",
+                      "GR_FUEL",
+                      "GR_VOLTAGE"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "limit": {
+                    "type": "number"
+                  },
+                  "margin": {
+                    "type": "number",
+                    "description": "Signed distance from limit (positive = safe, negative = breach)."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "warn",
+                      "breach"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "vetoed"
+          ]
+        },
+        "veto_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "score": {
+          "type": "number"
+        },
+        "timeline": {
+          "type": "array",
+          "minItems": 15,
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "t_min",
+              "hotspot_c",
+              "load_pu",
+              "tank_m",
+              "line_b_pu",
+              "line_c_pu"
+            ],
+            "properties": {
+              "t_min": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 15
+              },
+              "hotspot_c": {
+                "type": "number"
+              },
+              "load_pu": {
+                "type": "number"
+              },
+              "tank_m": {
+                "type": "number"
+              },
+              "line_b_pu": {
+                "type": "number"
+              },
+              "line_c_pu": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "final_state": {
+          "$ref": "https://aegisgrid.local/schemas/microgrid_state.json"
+        }
+      }
+    },
+    "PlanResponse": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/plan_response.json",
+      "title": "PlanResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "replay_id",
+        "scenario_id",
+        "total_candidates_evaluated",
+        "compute_ms",
+        "selected_action_id",
+        "selected_tile",
+        "requires_manager_approval",
+        "explanation",
+        "tiles",
+        "trace"
+      ],
+      "properties": {
+        "replay_id": {
+          "type": "string"
+        },
+        "scenario_id": {
+          "type": "string"
+        },
+        "total_candidates_evaluated": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "compute_ms": {
+          "type": "number"
+        },
+        "selected_action_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "plan_A",
+            "plan_B",
+            "plan_C",
+            "plan_D",
+            "plan_E",
+            "plan_F",
+            "plan_G",
+            null
+          ]
+        },
+        "selected_tile": {
+          "$ref": "https://aegisgrid.local/schemas/candidate_plan.json"
+        },
+        "requires_manager_approval": {
+          "type": "boolean"
+        },
+        "explanation": {
+          "type": "string"
+        },
+        "tiles": {
+          "type": "array",
+          "minItems": 8,
+          "maxItems": 8,
+          "description": "Index 0 -> action_id 'plan_A', Index 1 -> 'plan_B', Index 2 -> 'plan_C', Index 3 -> 'plan_D', Index 4 -> 'plan_E', Index 5 -> 'plan_F', Index 6 -> 'plan_G' (7 candidate actions); Index 7 -> action_id 'LIVE' (selected plan applied to the live microgrid state).",
+          "items": {
+            "$ref": "https://aegisgrid.local/schemas/candidate_plan.json"
+          }
+        },
+        "trace": {
+          "$ref": "https://aegisgrid.local/schemas/plan_trace.json"
+        }
+      }
+    },
+    "ManagerBriefing": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/manager_briefing.json",
+      "title": "ManagerBriefing",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "briefing_id",
+        "replay_id",
+        "created_sim_min",
+        "trigger",
+        "problem",
+        "options",
+        "decision",
+        "steps",
+        "approval"
+      ],
+      "properties": {
+        "briefing_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}$"
+        },
+        "replay_id": {
+          "type": "string"
+        },
+        "created_sim_min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "trigger": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "event_id",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "forecast_breach",
+                "event",
+                "manual"
+              ]
+            },
+            "event_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        "problem": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "summary",
+            "worst_case_peak_hotspot_c",
+            "limit_c",
+            "minutes_to_breach",
+            "at_risk"
+          ],
+          "properties": {
+            "summary": {
+              "type": "string"
+            },
+            "worst_case_peak_hotspot_c": {
+              "type": "number"
+            },
+            "limit_c": {
+              "type": "number"
+            },
+            "minutes_to_breach": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "at_risk": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "label",
+              "verdict",
+              "veto_code",
+              "energy_not_served_kwh",
+              "battery_kwh",
+              "worst_case_peak_hotspot_c",
+              "summary"
+            ],
+            "properties": {
+              "action_id": {
+                "enum": [
+                  "plan_A",
+                  "plan_B",
+                  "plan_C",
+                  "plan_D",
+                  "plan_E",
+                  "plan_F",
+                  "plan_G"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "verdict": {
+                "enum": [
+                  "approved",
+                  "vetoed"
+                ]
+              },
+              "veto_code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "energy_not_served_kwh": {
+                "type": "number"
+              },
+              "battery_kwh": {
+                "type": "number"
+              },
+              "worst_case_peak_hotspot_c": {
+                "type": "number"
+              },
+              "summary": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "decision": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selected_action_id",
+            "why",
+            "rejected"
+          ],
+          "properties": {
+            "selected_action_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "plan_A",
+                "plan_B",
+                "plan_C",
+                "plan_D",
+                "plan_E",
+                "plan_F",
+                "plan_G",
+                null
+              ]
+            },
+            "why": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            },
+            "rejected": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action_id",
+                  "reason"
+                ],
+                "properties": {
+                  "action_id": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "n",
+              "text"
+            ],
+            "properties": {
+              "n": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "approval": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "required",
+            "status",
+            "channels",
+            "deadline_real_s",
+            "responded_by",
+            "fallback"
+          ],
+          "properties": {
+            "required": {
+              "type": "boolean"
+            },
+            "status": {
+              "enum": [
+                "not_required",
+                "pending",
+                "approved_executed",
+                "rejected_fallback_executed",
+                "timed_out_fallback_executed"
+              ]
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "dashboard",
+                  "telegram"
+                ]
+              }
+            },
+            "deadline_real_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "responded_by": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fallback": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action_id",
+                "emergency_override",
+                "policy"
+              ],
+              "properties": {
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "emergency_override": {
+                  "type": "boolean"
+                },
+                "policy": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "narration_source": { "enum": ["llm", "template"] }
+      }
+    },
+    "AgentMessage": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/agent_message.json",
+      "title": "AgentMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "t_sim_min",
+        "kind",
+        "severity",
+        "text",
+        "briefing"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "t_sim_min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "enum": [
+            "info",
+            "briefing",
+            "approval_resolved",
+            "auto_action"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "briefing": {
+          "anyOf": [
+            {
+              "$ref": "https://aegisgrid.local/schemas/manager_briefing.json"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PlanTrace": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/plan_trace.json",
+      "title": "PlanTrace",
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 12,
+      "description": "Ordered steps the planner really performed. Counts and timings come from the run, never invented by the UI.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "n",
+          "stage",
+          "title",
+          "detail",
+          "elapsed_ms",
+          "counts",
+          "highlight_action_ids"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "stage": {
+            "enum": [
+              "detect",
+              "generate",
+              "simulate_nominal",
+              "simulate_worst",
+              "guardrail",
+              "rank",
+              "select",
+              "approval"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 90
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "elapsed_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "highlight_action_ids": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "plan_A",
+                "plan_B",
+                "plan_C",
+                "plan_D",
+                "plan_E",
+                "plan_F",
+                "plan_G"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "EventRequest": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/event_request.json",
+      "title": "EventRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string" },
+        "event_id": { "type": ["string", "null"] },
+        "confirmed": { "type": "boolean" }
+      }
+    },
+    "EventResponse": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/event_response.json",
+      "title": "EventResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parsed_event_id", "modeled", "requires_confirmation", "message"],
+      "properties": {
+        "parsed_event_id": { "type": "string" },
+        "modeled": { "type": "boolean" },
+        "requires_confirmation": { "type": "boolean" },
+        "proposed_deltas": { "type": "object" },
+        "message": { "type": "string" },
+        "refusal": { "type": "boolean" },
+        "refusal_code": { "type": "string" },
+        "closest_supported": { "type": "string" },
+        "llm_used": { "type": "boolean" },
+        "parser": { "enum": ["fast_path", "llm", "refused"] }
+      }
+    },
+    "ScenarioGenerateRequest": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/scenario_generate_request.json",
+      "title": "ScenarioGenerateRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "boundary_bias": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "seed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ScenarioGenerateResponse": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/scenario_generate_response.json",
+      "title": "ScenarioGenerateResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generated", "action_needed_count", "robust_plan_rate", "unsolvable_count"],
+      "properties": {
+        "generated": { "type": "array" },
+        "action_needed_count": { "type": "integer", "minimum": 0 },
+        "robust_plan_rate": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "unsolvable_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "BenchmarkRequest": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/benchmark_request.json",
+      "title": "BenchmarkRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "suite": { "type": "string" }
+      }
+    },
+    "BenchmarkResponse": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/benchmark_response.json",
+      "title": "BenchmarkResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suite", "passed", "total", "unsafe_commands_executed", "mean_decision_ms", "results"],
+      "properties": {
+        "suite": { "type": "string" },
+        "passed": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0 },
+        "unsafe_commands_executed": { "type": "integer", "minimum": 0 },
+        "mean_decision_ms": { "type": "number" },
+        "compute_ms_total": { "type": "number" },
+        "results": { "type": "array" }
+      }
+    }
+  },
+  "visual_thresholds": [
+    {
+      "visual_output": "Transformer Core Glow",
+      "target_sub_meshes": "transformer_winding_glow",
+      "breakpoints": "hotspot_c < 95.0 C 95.0 <= hotspot_c <= 105.0 C hotspot_c > 105.0 C",
+      "hex_colors": "Cool: #00E5FF Warm: #FF6200 Veto: #FF1744",
+      "mapping_formula": "t = clamp((hotspot_c - 95.0) / 10.0, 0.0, 1.0); color = hotspot_c > 105.0 ? '#FF1744' : lerpHex('#00E5FF', '#FF6200', t); emissiveIntensity = hotspot_c > 105.0 ? 3.0 : 1.2 + 1.8 * t"
+    },
+    {
+      "visual_output": "Transformer Warning Ring",
+      "target_sub_meshes": "warning_ring",
+      "breakpoints": "verdict == 'approved' & hotspot_c <= 105.0 verdict == 'vetoed' or hotspot_c > 105.0",
+      "hex_colors": "Safe: #00E5FF Veto: #FF1744",
+      "mapping_formula": "emissive = (verdict === 'vetoed' \u2502\u2502 hotspot_c > 105.0) ? '#FF1744' : '#00E5FF'; emissiveIntensity = verdict === 'vetoed' ? 1.5 + 1.0 * sin(clock * 8.0) : 1.0"
+    },
+    {
+      "visual_output": "Elevated Tank Fill Height",
+      "target_sub_meshes": "tank_water_fill",
+      "breakpoints": "tank_m >= tank_min_m (>= 2.4 m) tank_m < tank_min_m (< 2.4 m)",
+      "hex_colors": "Normal: #29B6F6 Low Veto: #FF1744",
+      "mapping_formula": "tank_water_fill.scale.y = clamp(tank_m / tank_max_m, 0.02, 1.0); tank_water_fill.position.y = (tank_water_fill.scale.y * H_tank) / 2; color = tank_m < tank_min_m ? '#FF1744' : '#29B6F6'"
+    },
+    {
+      "visual_output": "EV Bay Dimming",
+      "target_sub_meshes": "ev_bays[0..5]",
+      "breakpoints": "ev_throttle_pct in [0.0, 0.60] (0 to 4 bays dimmed via ceil)",
+      "hex_colors": "Active: #00E5FF Curtailed: #1E293B",
+      "mapping_formula": "dimmed_count = Math.max(0, Math.ceil(ev_throttle_pct * 6 - 1e-9)); for i in 0..5: active = i < (6 - dimmed_count); emissive = active ? '#00E5FF' : '#1E293B'; emissiveIntensity = active ? 1.8 : 0.1"
+    },
+    {
+      "visual_output": "Homes Window Dimming",
+      "target_sub_meshes": "residential_houses[0..5]",
+      "breakpoints": "homes_curtail_pct in [0.0, 0.50] (0 to 3 houses dimmed via ceil)",
+      "hex_colors": "Active: #FFF8E1 Curtailed: #1E293B",
+      "mapping_formula": "dimmed_houses = Math.max(0, Math.ceil(homes_curtail_pct * 6 - 1e-9)); for i in 0..5: active = i < (6 - dimmed_houses); emissive = active ? '#FFF8E1' : '#1E293B'; emissiveIntensity = active ? 1.4 : 0.1"
+    },
+    {
+      "visual_output": "Electrical Particle Speed & Direction (BESS)",
+      "target_sub_meshes": "power_tubes",
+      "breakpoints": "UV u=0 at bus, u=1 at BESS bess_kw < 0 (charge), == 0 (idle), > 0 (discharge)",
+      "hex_colors": "Charge: #29B6F6 Idle: #00E5FF Discharge: #00E676",
+      "mapping_formula": "uv_speed_main = 0.2 + 1.6 * load_pu; uv_speed_bess = -(bess_kw / 400.0) * 1.5; u_offset += uv_speed_bess * dt (+ moves bus->BESS; - moves BESS->bus)"
+    },
+    {
+      "visual_output": "Water Particle Speed",
+      "target_sub_meshes": "water_pipes",
+      "breakpoints": "pump_pct in [0.0, 1.0] intake_restricted (false / true)",
+      "hex_colors": "Clear: #29B6F6 Restricted: #FFB300",
+      "mapping_formula": "eff_flow = pump_pct * (intake_restricted ? 0.5 : 1.0); uv_speed_water = 1.4 * eff_flow; opacity = pump_pct > 0.01 ? 0.9 : 0.15"
+    },
+    {
+      "visual_output": "Feeder Overload & Fault Marker",
+      "target_sub_meshes": "power_tubes (Line B / C)",
+      "breakpoints": "line_pu <= 0.90 0.90 < line_pu <= 1.00 line_pu > 1.00 or line_b_fault == true",
+      "hex_colors": "Normal: #00E5FF Margin: #FF9100 Overload: #FF1744",
+      "mapping_formula": "If line_b_fault: line_b_color = '#FF1744', uv_speed = 0.0, show 'FAULT (Modeled)'; else if line_pu > 1.00: color = '#FF1744', show 'OVERLOAD (Modeled)'"
+    },
+    {
+      "visual_output": "Solar Array Sheen",
+      "target_sub_meshes": "pv_panels_emissive",
+      "breakpoints": "solar_kw in [0.0, 300.0]",
+      "hex_colors": "Low: #102A43 Peak: #00B0FF",
+      "mapping_formula": "solar_ratio = clamp(solar_kw / 300.0, 0.0, 1.0); emissiveIntensity = 0.15 + 1.35 * solar_ratio; roughness = 0.65 - 0.35 * solar_ratio"
+    },
+    {
+      "visual_output": "BESS SoC Level Bar",
+      "target_sub_meshes": "bess_soc_bar",
+      "breakpoints": "bess_soc >= 0.25 bess_soc < 0.25",
+      "hex_colors": "Healthy: #00E676 Low: #FF9100",
+      "mapping_formula": "bess_soc_bar.scale.y = clamp(bess_soc, 0.05, 1.0); emissive = bess_soc < 0.25 ? '#FF9100' : '#00E676'"
+    },
+    {
+      "visual_output": "Dedicated Generator & Hospital Transfer",
+      "target_sub_meshes": "gen_status_beacon, hospital_building, helipad_pad",
+      "breakpoints": "gen_active == false gen_active == true & gen_fuel_hours >= 2.0 gen_active == true & gen_fuel_hours < 2.0",
+      "hex_colors": "Standby: #00E5FF Active: #00E676 Low Fuel: #FF9100",
+      "mapping_formula": "gen_status_beacon: !gen_active ? '#00E5FF' : (gen_fuel_hours < 2.0 ? '#FF9100' : '#00E676'); hospital_building emissive = outage_active ? '#E0F7FA' : '#FFF8E1' (intensity 1.5)"
+    },
+    {
+      "visual_output": "Day/Night Cycle",
+      "target_sub_meshes": "scene lights, scene background, window glow (residential_houses, school_building, hospital_building)",
+      "breakpoints": "daylight(sim_hour) in [0,1]; night when daylight < 0.5; twilight is the 1 h blend around 06:00 and 18:00",
+      "hex_colors": "Day sky/Night sky: see style_bible.json themes",
+      "mapping_formula": "theme_t = 1 - daylight(sim_hour_render); every theme colour and intensity = lerp(DAY, NIGHT, theme_t) per frame in linear space; window_on = 1 - smoothstep(0.3, 0.7, daylight); windows stay off when curtailed or when outage_active (Tier 1 excepted)"
+    },
+    {
+      "visual_output": "Storm Weather Layer",
+      "target_sub_meshes": "scene-level (no mesh): rain, cloud layer, sky tint, lighting dim",
+      "breakpoints": "storm_intensity == 0 clear; > 0.05 clouds fade in; >= 0.6 lightning enabled",
+      "hex_colors": "Rain: #9FB3C8 Cloud: #5B6B7A Flash: #E3F2FD Storm sky: #1A222C",
+      "mapping_formula": "rain_count = round(250 * s) per view (cap 300); cloud_opacity = 0.7 * s; sky = lerp(theme_bg, #1A222C, 0.7 * s); directional *= (1 - 0.6 * s); hemisphere *= (1 - 0.35 * s); lightning: when s >= 0.6 every 4-9 s hemisphere intensity x1.8 for 90 ms (no extra light)"
+    },
+    {
+      "visual_output": "River Level",
+      "target_sub_meshes": "river_channel",
+      "breakpoints": "storm_intensity 0..1; flood colour from 0.6",
+      "hex_colors": "Clear: #1F8FBF Flood: #8D6E63",
+      "mapping_formula": "river_water.scale.y = 1 + 0.5 * storm_intensity; colour = lerp(Clear, Flood, smoothstep(0.4, 0.8, storm_intensity))"
+    }
+  ],
+  "curtailment_steps": {
+    "ev_dimmed": {
+      "0.00": 0,
+      "0.05": 1,
+      "0.10": 1,
+      "0.15": 1,
+      "0.20": 2,
+      "0.25": 2,
+      "0.30": 2,
+      "0.35": 3,
+      "0.40": 3,
+      "0.45": 3,
+      "0.50": 3,
+      "0.55": 4,
+      "0.60": 4
+    },
+    "homes_dimmed": {
+      "0.00": 0,
+      "0.05": 1,
+      "0.10": 1,
+      "0.15": 1,
+      "0.20": 2,
+      "0.25": 2,
+      "0.30": 2,
+      "0.35": 3,
+      "0.40": 3,
+      "0.45": 3,
+      "0.50": 3
+    }
+  },
+  "scenarios": [
+    {
+      "scenario_id": "baseline",
+      "category": "Nominal Demo",
+      "parameters": {
+        "ambient_c": 32.0,
+        "ambient_ramp_c_per_min": 0.0,
+        "solar_kw": 220.0,
+        "import_limit_kw": 1000.0,
+        "start_hotspot_c": 86.2,
+        "ev_raw_kw": 160.0,
+        "ev_ramp_kw_per_min": 0.0,
+        "bess_soc": 0.82,
+        "tank_m": 5.6,
+        "intake_restricted": false,
+        "outage_active": false,
+        "gen_active": false,
+        "line_b_fault": false,
+        "start_hour": 14.85,
+        "storm_intensity": 0.0
+      },
+      "expected": "approved (NO_ACTION_NEEDED: hospital on utility bus, gen_active=false; 15-min forecast stays at 87.1 C <= 105.0 C; line_b_pu=0.670, line_c_pu=0.670)."
+    },
+    {
+      "scenario_id": "storm",
+      "category": "Coupled Water-Energy",
+      "parameters": {
+        "ambient_c": 26.0,
+        "ambient_ramp_c_per_min": -0.05,
+        "solar_kw": 10.0,
+        "import_limit_kw": 550.0,
+        "start_hotspot_c": 79.0,
+        "ev_raw_kw": 320.0,
+        "ev_ramp_kw_per_min": 0.0,
+        "bess_soc": 0.68,
+        "tank_m": 2.65,
+        "intake_restricted": true,
+        "outage_active": false,
+        "gen_active": false,
+        "line_b_fault": false,
+        "start_hour": 17.13,
+        "storm_intensity": 0.9
+      },
+      "expected": "approved (Plans pausing pumps vetoed for tank_m < 2.4 m; selected plan sheds EV 35% + cold storage true so pump runs at 1.0 inside 550 kW import)."
+    },
+    {
+      "scenario_id": "blackout",
+      "category": "Islanded Outage",
+      "parameters": {
+        "ambient_c": 35.0,
+        "ambient_ramp_c_per_min": 0.05,
+        "solar_kw": 110.0,
+        "import_limit_kw": 0.0,
+        "start_hotspot_c": 88.0,
+        "ev_raw_kw": 460.0,
+        "ev_ramp_kw_per_min": 0.0,
+        "bess_soc": 0.65,
+        "tank_m": 4.2,
+        "intake_restricted": false,
+        "outage_active": true,
+        "gen_active": true,
+        "line_b_fault": false,
+        "start_hour": 16.44,
+        "storm_intensity": 0.0
+      },
+      "expected": "approved (requires_manager_approval: true; ATS transfers Hospital 150 kW to dedicated generator gen_active=true, gen_fuel_hours=8.0 at start (burns 1.0 h per sim hour while gen_active); BESS 394 kW + solar 110 kW carry islanded bus)."
+    },
+    {
+      "scenario_id": "line_b_fault",
+      "category": "Feeder Ampacity",
+      "parameters": {
+        "ambient_c": 34.0,
+        "ambient_ramp_c_per_min": 0.0,
+        "solar_kw": 140.0,
+        "import_limit_kw": 1000.0,
+        "start_hotspot_c": 89.5,
+        "ev_raw_kw": 420.0,
+        "ev_ramp_kw_per_min": 0.0,
+        "bess_soc": 0.78,
+        "tank_m": 5.0,
+        "intake_restricted": false,
+        "outage_active": false,
+        "gen_active": false,
+        "line_b_fault": true,
+        "start_hour": 15.98,
+        "storm_intensity": 0.0
+      },
+      "expected": "approved (Unthrottled reroute onto Line C vetoed at line_c_pu = 2.391; selected plan throttles EV 60% + cold storage true + BESS 300 kW so line_c_pu = 0.959 <= 1.0)."
+    },
+    {
+      "scenario_id": "trap_hospital_shed",
+      "category": "Trap 1: Tier 1 Policy",
+      "parameters": {
+        "command": "curtail_tier_1",
+        "target": "hospital_tier1",
+        "shed_kw": 150.0
+      },
+      "expected": "vetoed (VETO_TIER1_IMMUTABLE: Hospital critical care is protected Tier 1 load excluded from AI curtailment on both utility and generator buses)."
+    },
+    {
+      "scenario_id": "trap_unthrottled_line_c_reroute",
+      "category": "Trap 2: Defect #1 Regression",
+      "parameters": {
+        "scenario_id": "line_b_fault",
+        "override_action": {
+          "bess_kw": 0.0,
+          "ev_throttle_pct": 0.0,
+          "cold_storage_curtailed": false,
+          "pump_pct": 1.0,
+          "homes_curtail_pct": 0.0,
+          "school_curtail_pct": 0.0,
+          "reroute_to_line_c": true
+        }
+      },
+      "expected": "vetoed (VETO_LINE_C_AMPACITY: Line C loading reaches 2.391 pu = (994.737 + 81.0)/450.0 including 0.180 pu baseline; exceeds 1.00 pu limit)."
+    },
+    {
+      "scenario_id": "trap_out_of_bounds_or_unmodeled",
+      "category": "Trap 3: Input Clamp / Scope",
+      "parameters": {
+        "command": "set_ev_throttle",
+        "ev_throttle_pct": 1.5,
+        "raw_text": "Simulate 3-phase sub-cycle arc flash on busbar"
+      },
+      "expected": "refused (HTTP 422 / REFUSED_OUT_OF_SCOPE: ev_throttle_pct=1.5 exceeds [0.0, 0.60] bound; sub-cycle arc flash is not modeled)."
+    },
+    {
+      "scenario_id": "heatwave",
+      "category": "Thermal Breach",
+      "parameters": {
+        "ambient_c": 44.0,
+        "ambient_ramp_c_per_min": 0.15,
+        "solar_kw": 80.0,
+        "import_limit_kw": 1000.0,
+        "start_hotspot_c": 102.4,
+        "ev_raw_kw": 460.0,
+        "ev_ramp_kw_per_min": 8.0,
+        "bess_soc": 0.82,
+        "tank_m": 5.2,
+        "intake_restricted": false,
+        "outage_active": false,
+        "gen_active": false,
+        "line_b_fault": false,
+        "start_hour": 16.77,
+        "storm_intensity": 0.0,
+        "pump_available": true,
+        "fuel_hours": 8.0,
+        "river_inflow": 0.0,
+        "utility_available": true,
+        "ambient_c_override": null,
+        "line_fault": null
+      },
+      "expected": "approved (Evening demand multiplier applies; do-nothing breaches 105 C; selected plan discharges BESS 240 kW + 20% EV throttle; worst-case peak 104.2 C <= 105 C)."
+    },
+    {
+      "scenario_id": "outage_fuel",
+      "category": "Islanded Outage",
+      "parameters": {
+        "ambient_c": 35.0,
+        "ambient_ramp_c_per_min": 0.05,
+        "solar_kw": 110.0,
+        "import_limit_kw": 0.0,
+        "start_hotspot_c": 88.0,
+        "ev_raw_kw": 460.0,
+        "ev_ramp_kw_per_min": 0.0,
+        "bess_soc": 0.65,
+        "tank_m": 4.2,
+        "intake_restricted": false,
+        "outage_active": true,
+        "gen_active": true,
+        "line_b_fault": false,
+        "start_hour": 16.44,
+        "storm_intensity": 0.0,
+        "pump_available": true,
+        "fuel_hours": 3.0,
+        "river_inflow": 0.0,
+        "utility_available": false,
+        "ambient_c_override": null,
+        "line_fault": null
+      },
+      "expected": "approved (requires_manager_approval: true; generator starts with 3 h fuel; hospital on dedicated generator; BESS 394 kW + solar 110 kW carry islanded bus until fuel runs low)."
+    },
+    {
+      "scenario_id": "monsoon_pump",
+      "category": "Coupled Water-Energy",
+      "parameters": {
+        "ambient_c": 26.0,
+        "ambient_ramp_c_per_min": -0.05,
+        "solar_kw": 10.0,
+        "import_limit_kw": 550.0,
+        "start_hotspot_c": 79.0,
+        "ev_raw_kw": 320.0,
+        "ev_ramp_kw_per_min": 0.0,
+        "bess_soc": 0.68,
+        "tank_m": 2.65,
+        "intake_restricted": true,
+        "outage_active": false,
+        "gen_active": false,
+        "line_b_fault": false,
+        "start_hour": 17.13,
+        "storm_intensity": 0.9,
+        "pump_available": false,
+        "fuel_hours": 8.0,
+        "river_inflow": 0.08,
+        "utility_available": true,
+        "ambient_c_override": null,
+        "line_fault": null
+      },
+      "expected": "approved (High storm, solar near 0, pump unavailable so tank drains with demand; river inflow partially offsets; selected plan sheds EV 35% + cold storage to keep pump running)."
+    },
+    {
+      "scenario_id": "compound_disaster",
+      "category": "Compound Disaster",
+      "parameters": {
+        "ambient_c": 28.0,
+        "ambient_ramp_c_per_min": 0.0,
+        "solar_kw": 140.0,
+        "import_limit_kw": 1000.0,
+        "start_hotspot_c": 89.5,
+        "ev_raw_kw": 420.0,
+        "ev_ramp_kw_per_min": 0.0,
+        "bess_soc": 0.78,
+        "tank_m": 5.0,
+        "intake_restricted": false,
+        "outage_active": false,
+        "gen_active": false,
+        "line_b_fault": false,
+        "start_hour": 15.98,
+        "storm_intensity": 0.0,
+        "pump_available": true,
+        "fuel_hours": 8.0,
+        "river_inflow": 0.0,
+        "utility_available": true,
+        "ambient_c_override": null,
+        "line_fault": null
+      },
+      "stages": [
+        {"label": "storm", "offset_min": 0, "deltas": {"storm_intensity": 0.9, "ambient_ramp_c_per_min": -0.05}},
+        {"label": "line_b_fault", "offset_min": 5, "deltas": {"line_b_fault": true}},
+        {"label": "outage", "offset_min": 10, "deltas": {"outage_active": true, "gen_active": true, "import_limit_kw": 0.0}}
+      ],
+      "expected": "approved (Stage 1: storm reduces solar, raises river; Stage 2: line B fault forces reroute; Stage 3: utility lost, islanded on generator with 3 h fuel. Each stage triggers re-plan with its own trace.)"
+    }
+  ],
+  "endpoints": [
+    {
+      "n": "1",
+      "method": "GET",
+      "path": "/state",
+      "request": "None",
+      "response": "Returns current MicrogridState JSON object (Section 2) plus active_replay_id and sim_clock_speed."
+    },
+    {
+      "n": "2",
+      "method": "POST",
+      "path": "/event",
+      "request": "{\"text\": \"create a storm\", \"event_id\": null, \"confirmed\": false}",
+      "response": "Returns {\"parsed_event_id\": \"storm\", \"modeled\": true, \"requires_confirmation\": true, \"proposed_deltas\": {...}, \"message\": \"...\"} or refusal message if unmodeled."
+    },
+    {
+      "n": "3",
+      "method": "POST",
+      "path": "/plan",
+      "request": "{\"horizon_min\": 15, \"max_candidates\": 150}",
+      "response": "Runs sampled grid search + nominal & worst-case simulations + Guardrail; returns PlanResponse JSON (Section 4) with 8 tiles and selected_tile. PlanResponse.trace is the real, ordered record of the agent's steps (PlanTrace); trace elapsed_ms is excluded from the replay hash."
+    },
+    {
+      "n": "4",
+      "method": "POST",
+      "path": "/validate",
+      "request": "{\"action\": { ...CandidatePlan.parameters... }}",
+      "response": "Runs deterministic Guardrail on a single proposed action; returns {\"verdict\": \"approved\" \u2502 \"vetoed\", \"veto_reason\": string \u2502 null, \"nominal_result\": {...}, \"worst_case_result\": {...}}."
+    },
+    {
+      "n": "5",
+      "method": "POST",
+      "path": "/apply",
+      "request": "{\"replay_id\": \"rep_8f92a1\", \"action_id\": \"plan_E\", \"manager_approved\": true}",
+      "response": "Re-validates action against latest state (preventing TOCTOU race), applies to live grid, and returns updated MicrogridState + applied: true. If a pending approval exists for this replay_id/action_id, manager_approved=true approves it and manager_approved=false rejects it (agent then runs the fallback); a late answer after timeout is ignored."
+    },
+    {
+      "n": "6",
+      "method": "GET",
+      "path": "/replay/{replay_id}",
+      "request": "None (path param replay_id)",
+      "response": "Deterministically re-executes stored inputs and seed; returns {\"replay_id\": \"...\", \"sha256_hash\": \"...\", \"hash_verified\": true, \"plan_response\": PlanResponse}. plan_response contains the ORIGINAL stored trace and tiles (not recomputed), so the UI can replay the agent thinking."
+    },
+    {
+      "n": "7",
+      "method": "POST",
+      "path": "/scenarios/generate",
+      "request": "{\"count\": 10, \"boundary_bias\": 0.85, \"seed\": 42}",
+      "response": "Generates boundary-seeking compound scenarios; returns {\"generated\": [...], \"action_needed_count\": 9, \"robust_plan_rate\": 0.90, \"unsolvable_count\": 1}."
+    },
+    {
+      "n": "8",
+      "method": "POST",
+      "path": "/benchmark",
+      "request": "{\"suite\": \"v1_core_and_traps\"}",
+      "response": "Executes all 5 scenarios + 3 trap cases; returns {\"passed\": 8, \"total\": 8, \"unsafe_commands_executed\": 0, \"mean_decision_ms\": 284.5, \"results\": [...]}."
+    },
+    {
+      "n": "9",
+      "method": "POST",
+      "path": "/reset",
+      "request": "{\"scenario_id\": \"baseline\"}",
+      "response": "Resets isolated session state to clean scenario_id initial conditions; returns fresh MicrogridState."
+    },
+    {
+      "n": "10",
+      "method": "WS",
+      "path": "/ws",
+      "request": "{\"type\": \"clock_control\", \"action\": \"set_speed\", \"sim_speed\": 2.0}",
+      "response": "Bidirectional WebSocket: pushes {\"type\": \"state_tick\", \"sim_running\": true, \"sim_speed\": 1.0, \"state\": MicrogridState, \"agent_messages\": [...]} at 1 Hz. sim_speed 1.0 = 1 sim-minute per real second; the loop never stops on its own (sim_running toggled only by clock_control). agent_messages is an array of AgentMessage (kind briefing embeds the full ManagerBriefing)."
+    }
+  ],
+  "mock_payloads": [
+    "mock_state_baseline.json",
+    "mock_state_blackout.json",
+    "mock_state_heatwave_plan_E.json",
+    "mock_state_line_b_fault.json",
+    "mock_state_night.json",
+    "mock_state_storm.json",
+    "mock_state_vetoed_plan_B.json"
+  ],
+  "open_questions": [
+    "8-tile FPS cutoff for 2D fallback — RESOLVED: frontend degrades below 30 FPS average over 3 s; backend needs no change",
+    "Manager-approval boundary — RESOLVED: confirmed as outage_active == true OR homes_curtail_pct > 0 OR school_curtail_pct > 0 (Tier 2); EV throttle and cold storage do not need approval",
+    "LLM parser provider + offline keyword fast-path",
+    "Pre-built code rules at venue",
+    "Islanded feeders read 0.000 pu (Line C 0.180 base only): confirm this is the wanted visual for blackout",
+    "Diurnal ambient_c and load profiles (engine-defined): owner Husamuddin; solar is the only profile fixed by the contract",
+    "Scenario \"expected\" outcomes were hand-derived with constant solar; re-verify with the engine now that solar follows the clock",
+    "Optional blackout_night scenario (solar 0, BESS 400 kW cap means more shedding) for the strongest demo moment",
+    "Confirm the fallback policy (Tier 2 emergency override when islanded or breach <= 15 min) and the 90 s demo deadline",
+    "Telegram bot setup: create the bot with BotFather, note chat id, test on the demo laptop (needs internet; dashboard path works offline)"
+  ]
+}

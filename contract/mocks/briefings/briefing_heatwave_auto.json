@@ -1,0 +1,161 @@
+{
+  "briefing_id": "a1b2c3d4",
+  "replay_id": "rep_8f92a1",
+  "created_sim_min": 0,
+  "trigger": {
+    "kind": "forecast_breach",
+    "event_id": "heatwave",
+    "text": "Heatwave pushes the transformer toward its limit"
+  },
+  "problem": {
+    "summary": "If nothing is done: transformer hot-spot would reach 108.9 C (limit 105 C)",
+    "worst_case_peak_hotspot_c": 108.9,
+    "limit_c": 105.0,
+    "minutes_to_breach": 6.0,
+    "at_risk": [
+      "transformer",
+      "feeders",
+      "water tank",
+      "supply"
+    ]
+  },
+  "options": [
+    {
+      "action_id": "plan_A",
+      "label": "Do nothing",
+      "verdict": "vetoed",
+      "veto_code": "VETO_HOTSPOT",
+      "energy_not_served_kwh": 0.0,
+      "battery_kwh": 0.0,
+      "worst_case_peak_hotspot_c": 108.9,
+      "summary": "VETO_HOTSPOT: hotspot 108.9 > 105"
+    },
+    {
+      "action_id": "plan_B",
+      "label": "Small battery + light EV trim",
+      "verdict": "vetoed",
+      "veto_code": "VETO_HOTSPOT",
+      "energy_not_served_kwh": 11.5,
+      "battery_kwh": 20.0,
+      "worst_case_peak_hotspot_c": 106.8,
+      "summary": "VETO_HOTSPOT: hotspot 106.8 > 105"
+    },
+    {
+      "action_id": "plan_C",
+      "label": "Battery 150 kW + EV 35%",
+      "verdict": "approved",
+      "veto_code": null,
+      "energy_not_served_kwh": 40.3,
+      "battery_kwh": 37.5,
+      "worst_case_peak_hotspot_c": 103.1,
+      "summary": "Approved by the guardrail"
+    },
+    {
+      "action_id": "plan_D",
+      "label": "Battery 240 kW + EV 35%",
+      "verdict": "approved",
+      "veto_code": null,
+      "energy_not_served_kwh": 40.3,
+      "battery_kwh": 60.0,
+      "worst_case_peak_hotspot_c": 102.0,
+      "summary": "Approved by the guardrail"
+    },
+    {
+      "action_id": "plan_E",
+      "label": "Battery 240 kW + EV 20%",
+      "verdict": "approved",
+      "veto_code": null,
+      "energy_not_served_kwh": 23.0,
+      "battery_kwh": 60.0,
+      "worst_case_peak_hotspot_c": 104.2,
+      "summary": "Approved by the guardrail"
+    },
+    {
+      "action_id": "plan_F",
+      "label": "EV 60% only",
+      "verdict": "approved",
+      "veto_code": null,
+      "energy_not_served_kwh": 69.0,
+      "battery_kwh": 0.0,
+      "worst_case_peak_hotspot_c": 104.9,
+      "summary": "Approved by the guardrail"
+    },
+    {
+      "action_id": "plan_G",
+      "label": "Battery 240 kW + EV 10%",
+      "verdict": "vetoed",
+      "veto_code": "VETO_HOTSPOT",
+      "energy_not_served_kwh": 11.5,
+      "battery_kwh": 60.0,
+      "worst_case_peak_hotspot_c": 105.3,
+      "summary": "VETO_HOTSPOT: hotspot 105.3 > 105"
+    }
+  ],
+  "decision": {
+    "selected_action_id": "plan_E",
+    "why": [
+      "Worst-case hot-spot 104.2 C stays within the 105 C limit",
+      "Feeders stay at or below 1.00 pu (Line B 0.96, Line C 0.86) and the tank stays at or above 6.90 m",
+      "It sheds 23.0 kWh, the least of any approved plan",
+      "It uses 60 kWh of battery (lowest among plans that shed the same energy)"
+    ],
+    "rejected": [
+      {
+        "action_id": "plan_A",
+        "reason": "VETO_HOTSPOT: hotspot 108.9 > 105"
+      },
+      {
+        "action_id": "plan_B",
+        "reason": "VETO_HOTSPOT: hotspot 106.8 > 105"
+      },
+      {
+        "action_id": "plan_C",
+        "reason": "Approved but ranked lower: sheds 40.3 kWh and uses 38 kWh of battery vs 23.0 kWh and 60 kWh for the chosen plan"
+      },
+      {
+        "action_id": "plan_D",
+        "reason": "Approved but ranked lower: sheds 40.3 kWh and uses 60 kWh of battery vs 23.0 kWh and 60 kWh for the chosen plan"
+      },
+      {
+        "action_id": "plan_F",
+        "reason": "Approved but ranked lower: sheds 69.0 kWh and uses 0 kWh of battery vs 23.0 kWh and 60 kWh for the chosen plan"
+      },
+      {
+        "action_id": "plan_G",
+        "reason": "VETO_HOTSPOT: hotspot 105.3 > 105"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "n": 1,
+      "text": "Discharge the battery at 240 kW to cover the peak"
+    },
+    {
+      "n": 2,
+      "text": "Throttle the EV hub by 20% (Tier 3)"
+    },
+    {
+      "n": 3,
+      "text": "Keep the hospital on its protected supply (Tier 1 is never curtailed)"
+    },
+    {
+      "n": 4,
+      "text": "Re-run the guardrail on the live state, apply, then monitor the 15-minute forecast"
+    }
+  ],
+  "approval": {
+    "required": false,
+    "status": "not_required",
+    "channels": [
+      "dashboard"
+    ],
+    "deadline_real_s": null,
+    "responded_by": null,
+    "fallback": {
+      "action_id": "plan_E",
+      "emergency_override": false,
+      "policy": "On rejection or no reply, run the best approved plan that needs no approval; if none exists and a breach is imminent or the grid is islanded, run the best approved plan as an emergency override. Tier 1 is never curtailed."
+    }
+  }
+}

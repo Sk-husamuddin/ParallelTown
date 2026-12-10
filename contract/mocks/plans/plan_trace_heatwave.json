@@ -1,0 +1,102 @@
+[
+  {
+    "n": 1,
+    "stage": "detect",
+    "title": "Forecast breach detected",
+    "detail": "Heatwave: with no action the transformer hot-spot would reach 108.9 C against the 105 C limit in about 6 minutes.",
+    "elapsed_ms": 4.0,
+    "counts": {},
+    "highlight_action_ids": [
+      "plan_A"
+    ]
+  },
+  {
+    "n": 2,
+    "stage": "generate",
+    "title": "Generated 100 candidate plans",
+    "detail": "Battery from -100 to 400 kW, EV throttle up to 60%, cold storage and pump options. Tier 2 curtailment was not needed.",
+    "elapsed_ms": 11.0,
+    "counts": {
+      "candidates": 100
+    },
+    "highlight_action_ids": []
+  },
+  {
+    "n": 3,
+    "stage": "simulate_nominal",
+    "title": "Simulated every plan for 15 minutes",
+    "detail": "Forecast case: expected ambient and load.",
+    "elapsed_ms": 49.0,
+    "counts": {
+      "simulations": 100
+    },
+    "highlight_action_ids": []
+  },
+  {
+    "n": 4,
+    "stage": "simulate_worst",
+    "title": "Re-ran every plan in the worst case",
+    "detail": "Ambient ramp x1.33, EV and homes load +10%.",
+    "elapsed_ms": 88.0,
+    "counts": {
+      "simulations": 100
+    },
+    "highlight_action_ids": []
+  },
+  {
+    "n": 5,
+    "stage": "guardrail",
+    "title": "Guardrail checked every worst-case run",
+    "detail": "Vetoed 71: hot-spot above 105 C (58), Line B above 1.00 pu (9), tank below 2.4 m (4). 29 passed.",
+    "elapsed_ms": 97.0,
+    "counts": {
+      "approved": 29,
+      "vetoed": 71,
+      "VETO_HOTSPOT": 58,
+      "VETO_LINE_B_AMPACITY": 9,
+      "VETO_TANK_MIN": 4
+    },
+    "highlight_action_ids": [
+      "plan_A",
+      "plan_B",
+      "plan_G"
+    ]
+  },
+  {
+    "n": 6,
+    "stage": "rank",
+    "title": "Ranked the 29 approved plans",
+    "detail": "Order: least energy not served, then least battery use, then lowest peak hot-spot.",
+    "elapsed_ms": 99.0,
+    "counts": {
+      "ranked": 29
+    },
+    "highlight_action_ids": [
+      "plan_E",
+      "plan_C",
+      "plan_D"
+    ]
+  },
+  {
+    "n": 7,
+    "stage": "select",
+    "title": "Selected plan E: Battery 240 kW + EV 20%",
+    "detail": "Worst-case hot-spot 104.2 C stays within the limit and it sheds only 23.0 kWh.",
+    "elapsed_ms": 101.0,
+    "counts": {},
+    "highlight_action_ids": [
+      "plan_E"
+    ]
+  },
+  {
+    "n": 8,
+    "stage": "approval",
+    "title": "No manager approval needed",
+    "detail": "Tier 3 loads only. The plan is applied automatically and the manager receives the briefing.",
+    "elapsed_ms": 103.0,
+    "counts": {},
+    "highlight_action_ids": [
+      "plan_E"
+    ]
+  }
+]

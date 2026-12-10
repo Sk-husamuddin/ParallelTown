@@ -1,0 +1,208 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AegisGrid Twin — 10 System States</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#111111',
+        'on-primary': '#FFFFFF',
+        'cobalt-blue': '#0055FF',
+        'on-cobalt-blue': '#FFFFFF',
+        'signal-orange': '#FF4D00',
+        'signal-orange-text': '#AE3200',
+        'signal-orange-bg': '#FFEDE8',
+        'approved-green': '#0D8A4E',
+        'approved-text': '#00522B',
+        'approved-bg': '#EFFAF3',
+        'veto-red': '#D92D20',
+        'veto-text': '#93000A',
+        'veto-bg': '#FFEDEA',
+        'warn-amber': '#B45309',
+        'warn-bg': '#FEF3C7',
+        'hydro-cyan': '#0E7490',
+        'hydro-bg': '#ECFEFF',
+        'surface': '#FFFFFF',
+        'on-surface': '#111111',
+        'surface-canvas': '#F4F4F0',
+        'on-surface-canvas': '#111111',
+        'surface-cad': '#ECECE6',
+        'on-surface-cad': '#111111',
+        'surface-muted': '#E4E3DB',
+        'on-surface-muted': '#474742',
+        'muted': '#6E6E68',
+        'outline': '#D8D8D2',
+        'outline-strong': '#ACABA5',
+        'viewport-dark': '#141619',
+        'on-viewport-dark': '#F4F4F0',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '2px',
+        'DEFAULT': '2px',
+        'md': '2px',
+        'lg': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-2xs': '4px',
+        'gutter-xs': '8px',
+        'gutter-sm': '12px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '17px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-xs': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-toggle': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-surface-canvas text-on-surface font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- TOP BAR (48px) -->
+  <header class="bg-surface border-b border-outline flex items-center justify-between px-5 shrink-0" style="height: 48px;">
+    <div class="flex items-center gap-3">
+      <div class="w-3 h-3 bg-primary rounded-sm" aria-hidden="true"></div>
+      <span data-design-text-token="mono-md" class="font-mono text-mono-md font-semibold tracking-wider text-on-surface uppercase">AEGISGRID // TWIN</span>
+    </div>
+    <div class="flex items-center border border-outline rounded bg-surface-canvas divide-x divide-outline">
+      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface px-3 py-1.5 tabular-nums">Day 6 · 04:27</span>
+      <div class="flex items-center font-mono text-mono-xs tabular-nums">
+        <button type="button" class="px-2.5 py-1.5 bg-primary text-on-primary">1x</button>
+        <button type="button" class="px-2.5 py-1.5 text-muted">2x</button>
+        <button type="button" class="px-2.5 py-1.5 text-muted">5x</button>
+        <button type="button" class="px-2.5 py-1.5 text-muted">12x</button>
+        <button type="button" class="px-2.5 py-1.5 text-muted">24x</button>
+      </div>
+      <button type="button" aria-label="Pause simulation" class="px-3 py-1.5 text-on-surface flex items-center justify-center">
+        <svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="2.5" y="2" width="2.2" height="8" fill="currentColor" stroke="none"></rect>
+          <rect x="7.3" y="2" width="2.2" height="8" fill="currentColor" stroke="none"></rect>
+        </svg>
+      </button>
+    </div>
+    <div class="flex items-center border border-outline rounded divide-x divide-outline bg-surface font-mono text-mono-xs tabular-nums">
+      <div class="px-3 py-1.5 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-signal-orange"></span><span>HOT-SPOT: 95.9 °C / 105 °C</span></div>
+      <div class="px-3 py-1.5"><span>GRID MODE: UTILITY</span></div>
+      <div class="px-3 py-1.5 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-veto-red"></span><span>BACKEND: UNREACHABLE</span></div>
+    </div>
+  </header>
+
+  <div class="flex flex-1 min-h-0">
+    <!-- LABELLED LEFT NAVIGATION (208px) -->
+    <aside class="bg-surface border-r border-outline flex flex-col justify-between shrink-0" style="width: 208px;">
+      <nav class="flex flex-col py-2" aria-label="Primary">
+        <a href="../playground/Playground.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Playground</span></a>
+        <a href="../briefing-states/BriefingStates.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Briefing States</span></a>
+        <a href="../refusal-state/RefusalState.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Refusal State</span></a>
+        <a href="../thinking-playback/ThinkingPlayback.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Thinking Playback</span></a>
+        <a href="../futures/Futures.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Futures</span></a>
+        <a href="../physics-lab/PhysicsLab.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Physics Lab</span></a>
+        <a href="../agent-thinking/AgentThinking.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Agent Thinking</span></a>
+        <a href="../scenarios-benchmark/ScenariosBenchmark.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Scenarios &amp; Benchmark</span></a>
+        <a href="../audit-replay/AuditReplay.html" class="flex items-center px-4 py-2.5 text-muted hover:text-on-surface text-label-lg"><span data-design-text-token="label-lg">Audit &amp; Replay</span></a>
+        <a href="../system-states/SystemStates.html" class="relative flex items-center px-4 py-2.5 bg-surface-canvas text-on-surface font-semibold text-label-lg">
+          <span class="absolute left-0 top-1.5 bottom-1.5 bg-signal-orange" style="width: 3px;" aria-hidden="true"></span>
+          <span data-design-text-token="label-lg">System States</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- MAIN WORKSPACE: ALL 5 SYSTEM STATES -->
+    <main class="flex-1 p-6 flex flex-col gap-5">
+      <header class="border-b border-outline pb-3">
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">System States Reference</h1>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted">Backend unreachable, sample data banner, degraded data banner, empty state, and loading state.</p>
+      </header>
+
+      <!-- 1. Backend Unreachable Banner -->
+      <div class="bg-veto-bg border border-veto-red rounded p-4 flex items-center justify-between">
+        <div class="flex flex-col gap-1">
+          <span class="font-mono text-mono-sm font-semibold text-veto-text uppercase">BACKEND UNREACHABLE</span>
+          <span class="font-body text-body-sm text-veto-text">Cannot connect to simulation backend. Live telemetry and planner dispatch are paused.</span>
+        </div>
+        <button type="button" class="px-4 py-2 bg-veto-red text-on-primary rounded font-mono text-mono-xs uppercase">Retry Connection</button>
+      </div>
+
+      <!-- 2. Sample Data Banner -->
+      <div class="bg-surface border border-cobalt-blue rounded p-4 flex items-center justify-between">
+        <div class="flex flex-col gap-1">
+          <span class="font-mono text-mono-sm font-semibold text-cobalt-blue uppercase">SAMPLE DATA MODE</span>
+          <span class="font-body text-body-sm text-on-surface">Displaying recorded baseline dataset (Day 6 · 04:27). Connect live backend to run custom events.</span>
+        </div>
+        <span class="font-mono text-mono-xs px-2.5 py-1 rounded bg-surface-canvas border border-outline text-on-surface">SAMPLE</span>
+      </div>
+
+      <!-- 3. Degraded Data Banner -->
+      <div class="bg-warn-bg border border-warn-amber rounded p-4 flex items-center justify-between">
+        <div class="flex flex-col gap-1">
+          <span class="font-mono text-mono-sm font-semibold text-warn-amber uppercase">DEGRADED DATA // FALLBACK ACTIVE</span>
+          <span class="font-body text-body-sm text-on-surface">AI parser/narrator unavailable; using deterministic keyword parser and template narration.</span>
+        </div>
+        <div class="flex items-center gap-2 font-mono text-mono-xs">
+          <span class="px-2 py-0.5 rounded bg-surface border border-outline text-on-surface">parser: keyword</span>
+          <span class="px-2 py-0.5 rounded bg-surface border border-outline text-on-surface">narration: template</span>
+        </div>
+      </div>
+
+      <!-- 4. Empty State & 5. Loading State -->
+      <div class="grid grid-cols-2 gap-5 flex-1">
+        <section class="bg-surface border border-outline rounded p-6 flex flex-col items-center justify-center text-center gap-3">
+          <span class="font-mono text-mono-sm font-semibold text-on-surface uppercase">EMPTY STATE // NO ROLLOUTS YET</span>
+          <p class="font-body text-body-sm text-muted max-w-md">No candidate plans have been simulated for this session. Trigger an event chip in Playground to generate 7 candidate plans + LIVE.</p>
+          <button type="button" class="px-4 py-2 bg-primary text-on-primary rounded font-mono text-mono-xs uppercase">Open Playground</button>
+        </section>
+
+        <section class="bg-surface border border-outline rounded p-6 flex flex-col items-center justify-center text-center gap-3">
+          <span class="font-mono text-mono-sm font-semibold text-cobalt-blue uppercase">LOADING // SIMULATING 60 CANDIDATES</span>
+          <p class="font-body text-body-sm text-muted max-w-md">Running nominal and worst-case physics rollouts and deterministic guardrail checks...</p>
+          <div class="w-64 bg-surface-muted rounded overflow-hidden" style="height: 4px;">
+            <div class="bg-cobalt-blue h-full" style="width: 65%;"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>

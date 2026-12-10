@@ -1,0 +1,98 @@
+[
+  {
+    "n": 1,
+    "stage": "detect",
+    "title": "Utility supply lost",
+    "detail": "Islanded on solar and battery: 510 kW of supply against 1055 kW of demand if nothing is shed.",
+    "elapsed_ms": 3.0,
+    "counts": {},
+    "highlight_action_ids": [
+      "plan_A"
+    ]
+  },
+  {
+    "n": 2,
+    "stage": "generate",
+    "title": "Generated 100 candidate plans",
+    "detail": "Battery up to 400 kW with Tier 3 and Tier 2 shedding options. The hospital is never shed.",
+    "elapsed_ms": 10.0,
+    "counts": {
+      "candidates": 100
+    },
+    "highlight_action_ids": []
+  },
+  {
+    "n": 3,
+    "stage": "simulate_nominal",
+    "title": "Simulated every plan for 15 minutes",
+    "detail": "Forecast case with solar following the clock.",
+    "elapsed_ms": 46.0,
+    "counts": {
+      "simulations": 100
+    },
+    "highlight_action_ids": []
+  },
+  {
+    "n": 4,
+    "stage": "simulate_worst",
+    "title": "Re-ran every plan in the worst case",
+    "detail": "Ambient ramp x1.33, EV and homes load +10%.",
+    "elapsed_ms": 83.0,
+    "counts": {
+      "simulations": 100
+    },
+    "highlight_action_ids": []
+  },
+  {
+    "n": 5,
+    "stage": "guardrail",
+    "title": "Guardrail checked every worst-case run",
+    "detail": "Vetoed 99 for supply shortfall (islanded supply below demand). 1 passed.",
+    "elapsed_ms": 92.0,
+    "counts": {
+      "approved": 1,
+      "vetoed": 99,
+      "VETO_SUPPLY_SHORTFALL": 99
+    },
+    "highlight_action_ids": [
+      "plan_A",
+      "plan_B",
+      "plan_D"
+    ]
+  },
+  {
+    "n": 6,
+    "stage": "rank",
+    "title": "Ranked the approved plans",
+    "detail": "Only one plan stayed within the islanded supply.",
+    "elapsed_ms": 93.0,
+    "counts": {
+      "ranked": 1
+    },
+    "highlight_action_ids": [
+      "plan_C"
+    ]
+  },
+  {
+    "n": 7,
+    "stage": "select",
+    "title": "Selected plan C: Battery 394 kW + Tier 3 and Tier 2 shedding",
+    "detail": "It is the only plan that fits 504 kW of supply while keeping the hospital on its protected supply.",
+    "elapsed_ms": 95.0,
+    "counts": {},
+    "highlight_action_ids": [
+      "plan_C"
+    ]
+  },
+  {
+    "n": 8,
+    "stage": "approval",
+    "title": "Manager approval required",
+    "detail": "Outage and Tier 2 curtailment. Waiting up to 90 s; with no reply the agent runs plan C as an emergency override.",
+    "elapsed_ms": 96.0,
+    "counts": {},
+    "highlight_action_ids": [
+      "plan_C"
+    ]
+  }
+]

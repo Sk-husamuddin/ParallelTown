@@ -1,0 +1,868 @@
+{
+  "schema_version": "2.0.0",
+  "project": "AegisGrid Twin",
+  "aesthetic": "Hybrid Tactical Architectural Low-Poly",
+  "meta": {
+    "theme_toggle_scope": "frontend_only",
+    "theme_driver": "api_contract.json MicrogridState.sim_hour (day/night) and storm_intensity (weather)",
+    "derived_from": "AI draft style_bible v1.0.0, reviewed and corrected",
+    "verification": "Colours are NOT yet verified against the 14 tiles. Spot-check hospital, cold storage, school, houses first.",
+    "tunable": "Light intensities, exposure and storm values are starting points for Sadik to tune in Three.js, then write back here."
+  },
+  "state_driven_visuals": {
+    "rule": "Every state-driven colour, threshold and formula lives in api_contract.json visual_thresholds. This file never duplicates them.",
+    "day_night_cycle": "see api_contract.json visual_thresholds: Day/Night Cycle",
+    "storm_weather": "see api_contract.json visual_thresholds: Storm Weather Layer",
+    "river_level": "see api_contract.json visual_thresholds: River Level",
+    "reserved_signal_colours": [
+      "#00E5FF",
+      "#FF6200",
+      "#FF9100",
+      "#FF1744",
+      "#FFB300",
+      "#00E676"
+    ]
+  },
+  "day_night_cycle": {
+    "driver": "sim_hour_render (see contract formulas.sim_hour_render)",
+    "blend": "theme_t = 1 - daylight; lerp every theme value per frame in linear space; mutate existing lights/materials, never rebuild",
+    "window_rule": "window intensity = lerp(intensity_day, intensity_night, window_on); off when curtailed (contract Homes Window Dimming) or outage_active unless the sub-mesh is tier1"
+  },
+  "outage_rule": "While outage_active: non-Tier-1 window glow goes to 0 at any hour; hospital_building, helipad_pad, clinic_telecom_tower, diesel_gen_housing and gen_status_beacon stay lit.",
+  "themes": {
+    "DAY": {
+      "scene_background": "#22384F",
+      "estimated": true,
+      "lighting_rig": {
+        "directional_key": {
+          "hex": "#FFF8EE",
+          "intensity": 2.1,
+          "position": [
+            -22.0,
+            34.0,
+            18.0
+          ],
+          "cast_shadow": false
+        },
+        "hemisphere_fill": {
+          "sky_hex": "#D6E6F5",
+          "ground_hex": "#546E7A",
+          "intensity": 0.95
+        }
+      },
+      "tone_mapping": {
+        "mode_enum": 4,
+        "exposure": 1.02
+      }
+    },
+    "NIGHT": {
+      "scene_background": "#0A0E17",
+      "estimated": true,
+      "lighting_rig": {
+        "directional_key": {
+          "hex": "#BBD0F0",
+          "intensity": 0.9,
+          "position": [
+            15.0,
+            25.0,
+            10.0
+          ],
+          "cast_shadow": false
+        },
+        "hemisphere_fill": {
+          "sky_hex": "#1E3A5F",
+          "ground_hex": "#0A0E17",
+          "intensity": 0.55
+        }
+      },
+      "tone_mapping": {
+        "mode_enum": 4,
+        "exposure": 1.12
+      }
+    }
+  },
+  "light_budget": {
+    "per_view_max_directional": 1,
+    "per_view_max_hemisphere_or_ambient": 1,
+    "realtime_shadows": false,
+    "post_processing": false,
+    "bloom": false
+  },
+  "storm_weather": {
+    "driver": "storm_intensity (0..1)",
+    "needs_new_assets": false,
+    "effects": {
+      "sky_tint": "lerp(theme background, #1A222C, 0.7 * s)",
+      "light_dim": "directional * (1 - 0.6 s), hemisphere * (1 - 0.35 s)",
+      "clouds": "one instanced low-poly cloud layer, max 12 instances, opacity 0.7 * s, drift 0.4 m/s",
+      "rain": "one LineSegments per view, count round(250 * s) capped at 300, fall 28 m/s, slant 12 deg",
+      "lightning": "only when s >= 0.6: hemisphere intensity x1.8 for 90 ms every 4-9 s, NO extra light",
+      "river": "see contract River Level",
+      "solar": "dims automatically because solar_kw is derated by the backend"
+    },
+    "quality_tiers": {
+      "high": {
+        "rain": 250,
+        "clouds": true,
+        "lightning": true
+      },
+      "low": {
+        "rain": 80,
+        "clouds": false,
+        "lightning": false
+      },
+      "off": {
+        "rain": 0,
+        "clouds": false,
+        "lightning": false
+      }
+    },
+    "fps_gate": "Tuesday FPS test picks the tier for the 8-view grid; storm must never be the reason the 4x2 grid drops below target"
+  },
+  "material_rules": {
+    "default_flat_shading": true,
+    "vertex_ao_intensity": 0.35,
+    "classes": {
+      "terrain_matte": {
+        "roughness": 0.9,
+        "metalness": 0.02
+      },
+      "cutaway_earth": {
+        "roughness": 0.95,
+        "metalness": 0.0
+      },
+      "asphalt": {
+        "roughness": 0.88,
+        "metalness": 0.04
+      },
+      "concrete": {
+        "roughness": 0.85,
+        "metalness": 0.05
+      },
+      "painted_architectural": {
+        "roughness": 0.78,
+        "metalness": 0.06
+      },
+      "structural_steel": {
+        "roughness": 0.42,
+        "metalness": 0.75
+      },
+      "pv_silicon": {
+        "roughness": 0.22,
+        "metalness": 0.65
+      },
+      "water_translucent": {
+        "roughness": 0.18,
+        "metalness": 0.1,
+        "transparent": true,
+        "opacity": 0.85
+      },
+      "tank_glass_shell": {
+        "roughness": 0.12,
+        "metalness": 0.15,
+        "transparent": true,
+        "opacity": 0.32
+      },
+      "emissive_indicator": {
+        "roughness": 0.3,
+        "metalness": 0.1,
+        "toneMapped": false
+      }
+    },
+    "note": "flatShading is true for every class. Per-sub-mesh opacity overrides are set in assets, not here."
+  },
+  "assets": {
+    "01_terrain_slab": {
+      "sub_meshes": {
+        "terrain_surface": {
+          "material_class": "terrain_matte",
+          "albedo_hex": "#8FA3AD",
+          "estimated": true,
+          "secondary": {
+            "role": "slab_side_faces",
+            "material_class": "cutaway_earth",
+            "albedo_hex": "#3A4752"
+          },
+          "note": "Sides of the slab use a second material (face groups) so no extra named mesh is needed"
+        },
+        "river_channel": {
+          "material_class": "water_translucent",
+          "albedo_hex": "#1F8FBF",
+          "estimated": true,
+          "opacity": 0.85,
+          "secondary": {
+            "role": "river_bed",
+            "material_class": "cutaway_earth",
+            "albedo_hex": "#1E293B"
+          },
+          "driven_by": "see api_contract.json visual_thresholds: River Level"
+        },
+        "road_network": {
+          "material_class": "asphalt",
+          "albedo_hex": "#263038",
+          "estimated": true,
+          "markings_hex": "#FFFFFF"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/01_terrain_slab.png"
+    },
+    "02_substation_yard": {
+      "sub_meshes": {
+        "concrete_pad": {
+          "material_class": "concrete",
+          "albedo_hex": "#90A4AE",
+          "estimated": true
+        },
+        "perimeter_fence": {
+          "material_class": "structural_steel",
+          "albedo_hex": "#607D8B",
+          "estimated": true
+        },
+        "gantry_busbars": {
+          "material_class": "structural_steel",
+          "albedo_hex": "#263238",
+          "estimated": true
+        }
+      },
+      "reference_tile": "assets/reference_tiles/02_substation_yard.png"
+    },
+    "03_transformer_1mva": {
+      "sub_meshes": {
+        "transformer_body": {
+          "material_class": "structural_steel",
+          "albedo_hex": "#607D8B",
+          "estimated": true
+        },
+        "radiator_fins": {
+          "material_class": "structural_steel",
+          "albedo_hex": "#263238",
+          "estimated": true
+        },
+        "transformer_winding_glow": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: Transformer Core Glow"
+        },
+        "warning_ring": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: Transformer Warning Ring"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/03_transformer_1mva.png"
+    },
+    "04_utility_tie": {
+      "sub_meshes": {
+        "transmission_pylons": {
+          "material_class": "structural_steel",
+          "albedo_hex": "#607D8B",
+          "estimated": true
+        },
+        "utility_breaker_status": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "asset_registry"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/04_utility_tie.png"
+    },
+    "05_solar_array": {
+      "sub_meshes": {
+        "solar_frames": {
+          "material_class": "structural_steel",
+          "albedo_hex": "#64748B",
+          "estimated": true
+        },
+        "pv_panels_emissive": {
+          "material_class": "pv_silicon",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: Solar Array Sheen",
+          "albedo_hex": "#0F294A",
+          "note": "No decorative glow: solar_kw is 0 at night so the sheen goes dark on its own"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/05_solar_array.png"
+    },
+    "06_battery_bess": {
+      "sub_meshes": {
+        "bess_containers[0..2]": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#E2E8F0",
+          "estimated": true,
+          "secondary": {
+            "role": "vents",
+            "albedo_hex": "#334155"
+          }
+        },
+        "bess_soc_bar": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: BESS SoC Level Bar"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/06_battery_bess.png"
+    },
+    "07_hospital_tier1": {
+      "sub_meshes": {
+        "hospital_building": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#F4F6F8",
+          "estimated": true,
+          "accent_hex": "#D32F2F",
+          "night_glow": {
+            "hex": "#FFF8E1",
+            "hex_source": "contract",
+            "intensity_day": 0.25,
+            "intensity_night": 1.6,
+            "tier1_always_on": true
+          },
+          "tier1": true
+        },
+        "helipad_pad": {
+          "material_class": "concrete",
+          "albedo_hex": "#CFD8DC",
+          "estimated": true,
+          "tier1": true
+        },
+        "clinic_telecom_tower": {
+          "material_class": "structural_steel",
+          "albedo_hex": "#90A4AE",
+          "estimated": true,
+          "tier1": true
+        }
+      },
+      "reference_tile": "assets/reference_tiles/07_hospital_tier1.png"
+    },
+    "08_dedicated_generator": {
+      "sub_meshes": {
+        "diesel_gen_housing": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#CFD8DC",
+          "estimated": true,
+          "trim_hex": "#263238",
+          "tier1": true
+        },
+        "gen_status_beacon": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: Dedicated Generator & Hospital Transfer",
+          "tier1": true
+        }
+      },
+      "reference_tile": "assets/reference_tiles/08_dedicated_generator.png"
+    },
+    "09_homes_block": {
+      "sub_meshes": {
+        "residential_houses[0..5]": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#E6B86A",
+          "estimated": true,
+          "wall_hexes": [
+            "#E6B86A",
+            "#7DA2C4",
+            "#C97A7E"
+          ],
+          "roof_hex": "#37474F",
+          "night_glow": {
+            "hex": "#FFF8E1",
+            "hex_source": "contract",
+            "intensity_day": 0.15,
+            "intensity_night": 1.35,
+            "tier1_always_on": false
+          },
+          "driven_by": "see api_contract.json visual_thresholds: Homes Window Dimming"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/09_homes_block.png"
+    },
+    "10_school_block": {
+      "sub_meshes": {
+        "school_building": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#D88A5E",
+          "estimated": true,
+          "roof_hex": "#8D4925",
+          "night_glow": {
+            "hex": "#FFF8E1",
+            "hex_source": "contract",
+            "intensity_day": 0.15,
+            "intensity_night": 0.5,
+            "tier1_always_on": false
+          }
+        }
+      },
+      "reference_tile": "assets/reference_tiles/10_school_block.png"
+    },
+    "11_cold_storage": {
+      "sub_meshes": {
+        "warehouse_body": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#3B8E8C",
+          "estimated": true,
+          "roof_hex": "#235756"
+        },
+        "loading_trucks": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#ECEFF1",
+          "estimated": true
+        },
+        "cold_storage_beacon": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "asset_registry"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/11_cold_storage.png"
+    },
+    "12_ev_charging_hub": {
+      "sub_meshes": {
+        "ev_canopy": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#E2E8F0",
+          "estimated": true,
+          "pedestal_hex": "#334155",
+          "night_glow": {
+            "hex": "#FFF8E1",
+            "hex_source": "contract",
+            "intensity_day": 0.0,
+            "intensity_night": 0.5,
+            "tier1_always_on": false
+          }
+        },
+        "ev_bays[0..5]": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: EV Bay Dimming"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/12_ev_charging_hub.png"
+    },
+    "13_water_pump_house": {
+      "sub_meshes": {
+        "intake_weir": {
+          "material_class": "concrete",
+          "albedo_hex": "#90A4AE",
+          "estimated": true
+        },
+        "pump_house_body": {
+          "material_class": "painted_architectural",
+          "albedo_hex": "#90A4AE",
+          "estimated": true,
+          "roof_hex": "#1E4E8C"
+        },
+        "pump_status_glow": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "asset_registry"
+        }
+      },
+      "reference_tile": "assets/reference_tiles/13_water_pump_house.png"
+    },
+    "14_elevated_tank_and_conduits": {
+      "sub_meshes": {
+        "tank_lattice_legs": {
+          "material_class": "structural_steel",
+          "albedo_hex": "#607D8B",
+          "estimated": true
+        },
+        "tank_shell": {
+          "material_class": "tank_glass_shell",
+          "albedo_hex": "#B0BEC5",
+          "estimated": true
+        },
+        "tank_water_fill": {
+          "material_class": "emissive_indicator",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: Elevated Tank Fill Height"
+        },
+        "power_tubes": {
+          "material_class": "tank_glass_shell",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: Electrical Particle Speed & Direction (BESS) and Feeder Overload & Fault Marker",
+          "shell_albedo_hex": "#546E7A",
+          "shell_opacity": 0.3
+        },
+        "water_pipes": {
+          "material_class": "tank_glass_shell",
+          "state_driven": true,
+          "driven_by": "see api_contract.json visual_thresholds: Water Particle Speed",
+          "shell_albedo_hex": "#0B3D5C",
+          "shell_opacity": 0.3
+        }
+      },
+      "reference_tile": "assets/reference_tiles/14_elevated_tank_and_conduits.png"
+    }
+  },
+  "ui_tokens": {
+    "note": "Dashboard stays dark in both themes (state colours are designed for dark backgrounds)",
+    "bg_primary": "#0A0E17",
+    "bg_secondary": "#111827",
+    "bg_panel": "#131B2E",
+    "panel_opacity": 0.88,
+    "panel_blur_px": 10,
+    "border_subtle": "#1E293B",
+    "border_active": "#38BDF8",
+    "text_primary": "#F8FAFC",
+    "text_secondary": "#CBD5E1",
+    "text_muted": "#64748B",
+    "card_radius_px": 6
+  },
+  "camera_and_viewport": {
+    "canvas_mode": "single_webgl_canvas_multi_view",
+    "grid_columns": 4,
+    "grid_rows": 2,
+    "total_views": 8,
+    "viewport_gap_px": 6,
+    "projection": "orthographic",
+    "shared_preset": {
+      "position": [
+        -26.0,
+        26.0,
+        26.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "up": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "azimuth_deg": -45.0,
+      "elevation_deg": 35.264,
+      "orthographic_zoom": 11.5,
+      "perspective_fallback_fov_deg": 32.0,
+      "near": 0.1,
+      "far": 150.0
+    },
+    "controls": {
+      "read_only": true,
+      "enable_rotate": false,
+      "enable_zoom": false,
+      "enable_pan": false
+    }
+  },
+  "viewport_overlays": {
+    "selection_border": {
+      "selected_hex": "#10B981",
+      "selected_width_px": 2,
+      "hover_hex": "#38BDF8",
+      "hover_width_px": 1.5,
+      "unselected_hex": "#1E293B",
+      "unselected_width_px": 1
+    },
+    "veto_flash": {
+      "color": "see api_contract.json visual_thresholds: Transformer Warning Ring (Veto)",
+      "border_width_px": 2,
+      "overlay_fill_opacity": 0.18,
+      "pulse_duration_ms": 600
+    },
+    "badges": {
+      "plan_id_badge": {
+        "anchor": "top_left",
+        "offset_px": [
+          8,
+          8
+        ],
+        "height_px": 20,
+        "font_size_px": 11
+      },
+      "status_pill_badge": {
+        "anchor": "top_right",
+        "offset_px": [
+          -8,
+          8
+        ],
+        "height_px": 20,
+        "font_size_px": 11
+      },
+      "metrics_footer_strip": {
+        "anchor": "bottom_left",
+        "offset_px": [
+          8,
+          -8
+        ],
+        "height_px": 22,
+        "font_size_px": 10
+      }
+    }
+  },
+  "spatial_layout": {
+    "units": "meters",
+    "status": "PROPOSAL: not derived from the tiles. Sadik adjusts while assembling; keep footprints non-overlapping.",
+    "slab_bounds": {
+      "width_x": 40.0,
+      "depth_z": 40.0,
+      "top_y": 0.0,
+      "bottom_y": -2.4,
+      "river_zone_x": [
+        -17.5,
+        -11.5
+      ],
+      "build_zone_x": [
+        -10.5,
+        18.5
+      ]
+    },
+    "allow_outside_build_zone": [
+      "13_water_pump_house"
+    ],
+    "placements": {
+      "01_terrain_slab": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "footprint_xz": [
+          40.0,
+          40.0
+        ]
+      },
+      "02_substation_yard": {
+        "position": [
+          -6.5,
+          0.0,
+          -9.0
+        ],
+        "footprint_xz": [
+          7.0,
+          7.0
+        ]
+      },
+      "03_transformer_1mva": {
+        "position": [
+          -6.5,
+          0.15,
+          -9.0
+        ],
+        "footprint_xz": [
+          2.8,
+          2.4
+        ],
+        "inside": "02_substation_yard"
+      },
+      "04_utility_tie": {
+        "position": [
+          -7.5,
+          0.0,
+          -15.5
+        ],
+        "footprint_xz": [
+          5.0,
+          4.0
+        ]
+      },
+      "05_solar_array": {
+        "position": [
+          4.0,
+          0.0,
+          -14.5
+        ],
+        "footprint_xz": [
+          11.0,
+          6.5
+        ]
+      },
+      "06_battery_bess": {
+        "position": [
+          1.5,
+          0.0,
+          -8.5
+        ],
+        "footprint_xz": [
+          6.5,
+          4.5
+        ]
+      },
+      "07_hospital_tier1": {
+        "position": [
+          -6.0,
+          0.0,
+          3.5
+        ],
+        "footprint_xz": [
+          8.0,
+          7.0
+        ]
+      },
+      "08_dedicated_generator": {
+        "position": [
+          0.2,
+          0.0,
+          5.2
+        ],
+        "footprint_xz": [
+          3.2,
+          2.2
+        ]
+      },
+      "09_homes_block": {
+        "position": [
+          9.5,
+          0.0,
+          6.0
+        ],
+        "footprint_xz": [
+          12.0,
+          10.0
+        ]
+      },
+      "10_school_block": {
+        "position": [
+          9.5,
+          0.0,
+          -4.5
+        ],
+        "footprint_xz": [
+          8.5,
+          6.5
+        ]
+      },
+      "11_cold_storage": {
+        "position": [
+          14.5,
+          0.0,
+          -13.5
+        ],
+        "footprint_xz": [
+          7.5,
+          6.5
+        ]
+      },
+      "12_ev_charging_hub": {
+        "position": [
+          1.5,
+          0.0,
+          14.0
+        ],
+        "footprint_xz": [
+          9.5,
+          5.5
+        ]
+      },
+      "13_water_pump_house": {
+        "position": [
+          -11.2,
+          0.0,
+          12.5
+        ],
+        "footprint_xz": [
+          4.8,
+          4.2
+        ]
+      },
+      "14_elevated_tank_and_conduits": {
+        "position": [
+          -6.3,
+          0.0,
+          14.0
+        ],
+        "footprint_xz": [
+          4.5,
+          4.5
+        ]
+      }
+    },
+    "conduit_routing": {
+      "power_bus_elevation_y": 0.12,
+      "water_pipe_elevation_y": 0.08,
+      "power_trunk": {
+        "allowed_inside": [
+          "04_utility_tie",
+          "02_substation_yard",
+          "06_battery_bess",
+          "12_ev_charging_hub"
+        ],
+        "waypoints": [
+          [
+            -7.5,
+            0.12,
+            -15.5
+          ],
+          [
+            -6.5,
+            0.12,
+            -9.0
+          ],
+          [
+            1.5,
+            0.12,
+            -8.5
+          ],
+          [
+            3.2,
+            0.12,
+            -4.5
+          ],
+          [
+            3.2,
+            0.12,
+            6.0
+          ],
+          [
+            1.5,
+            0.12,
+            14.0
+          ]
+        ]
+      },
+      "water_trunk": {
+        "allowed_inside": [
+          "13_water_pump_house",
+          "14_elevated_tank_and_conduits",
+          "09_homes_block"
+        ],
+        "waypoints": [
+          [
+            -13.8,
+            -0.25,
+            12.5
+          ],
+          [
+            -11.2,
+            0.08,
+            12.5
+          ],
+          [
+            -6.3,
+            0.08,
+            14.0
+          ],
+          [
+            -6.3,
+            0.08,
+            8.5
+          ],
+          [
+            2.5,
+            0.08,
+            8.5
+          ],
+          [
+            9.5,
+            0.08,
+            6.0
+          ]
+        ]
+      },
+      "water_branch_hospital": {
+        "allowed_inside": [],
+        "waypoints": [
+          [
+            -6.3,
+            0.08,
+            8.5
+          ],
+          [
+            -6.3,
+            0.08,
+            7.0
+          ]
+        ]
+      }
+    }
+  }
+}
