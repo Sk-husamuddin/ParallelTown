@@ -38,17 +38,18 @@ export function AuditReplay() {
         setLoading(null);
         return;
       }
+      const recomputed = res.hash ?? res.recomputed_hash ?? "";
       loadReplay(
         replayId,
-        null,
+        res.plan_response ?? null,
         res.match,
-        res.recomputed_hash,
+        recomputed,
         res.stored_hash,
       );
       setVerifyResult({
         replayId: res.replay_id,
         match: res.match,
-        recomputedHash: res.recomputed_hash,
+        recomputedHash: recomputed,
         storedHash: res.stored_hash,
       });
       setLoading(null);
@@ -66,7 +67,7 @@ export function AuditReplay() {
       setVerifyResult({
         replayId: res.replay_id,
         match: res.match,
-        recomputedHash: res.recomputed_hash,
+        recomputedHash: res.hash ?? res.recomputed_hash ?? "",
         storedHash: res.stored_hash,
       });
       setVerifyLoading(null);

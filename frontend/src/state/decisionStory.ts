@@ -101,6 +101,28 @@ export interface StoryRankedOption {
   isWinner: boolean;
 }
 
+export interface ResultMetricComparison {
+  key: "ens" | "battery" | "hotspot";
+  label: string;
+  unit: string;
+  doNothingValue: number;
+  chosenValue: number;
+  delta: number;
+  direction: "up" | "down" | "same";
+  betterWhen: "lower";
+  summaryLine: string;
+}
+
+export interface BeforeAfterComparison {
+  available: boolean;
+  doNothingLabel: string;
+  chosenLabel: string;
+  chosenActionId: string | null;
+  hasApprovedPlan: boolean;
+  metrics: ResultMetricComparison[];
+  protectedLoadsLine: string;
+}
+
 export interface DecisionStoryModel {
   scenarioId: string;
   scenarioLabel: string;
@@ -146,6 +168,7 @@ export interface DecisionStoryModel {
     fallbackNote: string;
     details: StoryDetailItem[];
   };
+  comparison: BeforeAfterComparison;
 }
 
 export function formatSimHourClock(simHour?: number | null, simMin?: number | null): string {
@@ -541,6 +564,13 @@ export function buildDecisionStory(params: {
     { label: "Manager approval required", value: plan.requires_manager_approval ? "Yes (outage or Tier-2 cut)" : "No (Tier-3 / battery only)" },
   ];
 
+  const comparison = buildBeforeAfterComparison({
+    plan,
+    briefing,
+    liveState,
+    hasApprovedPlan,
+  });
+
   return {
     scenarioId: plan.scenario_id,
     scenarioLabel,
@@ -594,5 +624,112 @@ export function buildDecisionStory(params: {
       fallbackNote,
       details: winnerDetails,
     },
+    comparison,
+  };
+}
+
+export function buildBeforeAfterComparison(params: {
+  plan: PlanResponse;
+  briefing?: ManagerBriefing | null;
+  liveState?: MicrogridState | null;
+  hasApprovedPlan?: boolean;
+}): BeforeAfterComparison {
+  const { plan, briefing, liveState } = params;
+  const candidateTiles = plan.tiles.filter((t) => t.action_id !== "LIVE");
+  const doNothingTile =
+    candidateTiles.find((t) => t.action_id === "plan_A") ?? candidateTiles[0] ?? null;
+  const chosenTile =
+    candidateTiles.find((t) => t.action_id === plan.selected_action_id) ??
+    plan.selected_tile ??
+    null;
+
+  const hasApproved =
+    params.hasApprovedPlan ??
+    (plan.selected_action_id !== null &&
+      candidateTiles.some(
+        (t) => t.action_id === plan.selected_action_id && t.verdict === "approved",
+      ));
+
+  const st = chosenTile?.final_state ?? doNothingTile?.final_state ?? liveState ?? null;
+  const hospKw = st?.hospital_kw ?? 150;
+  const telecomKw = st?.clinic_telecom_kw ?? 80;
+  const outage = Boolean(st?.outage_active);
+  const protectedLoadsLine = outage
+    ? `Protected critical loads: Hospital (${hospKw.toFixed(0)} kW) on its own dedicated generator & Clinic Telecom (${telecomKw.toFixed(0)} kW) active — Tier 1 never curtailed.`
+    : `Protected critical loads: Hospital (${hospKw.toFixed(0)} kW, auto-transfers to dedicated generator on outage) & Clinic Telecom (${telecomKw.toFixed(0)} kW) — Tier 1 never curtailed.`;
+
+  if (!doNothingTile || !chosenTile) {
+    return {
+      available: false,
+      doNothingLabel: "Do nothing",
+      chosenLabel: "No plan selected",
+      chosenActionId: null,
+      hasApprovedPlan: false,
+      metrics: [],
+      protectedLoadsLine,
+    };
+  }
+
+  const dnWorst = doNothingTile.worst_case_result;
+  const chWorst = chosenTile.worst_case_result;
+  const dnBat = computeBatteryKwh(doNothingTile, briefing);
+  const chBat = computeBatteryKwh(chosenTile, briefing);
+
+  const makeMetric = (
+    key: ResultMetricComparison["key"],
+    label: string,
+    unit: string,
+    dnVal: number,
+    chVal: number,
+    decimals: number,
+  ): ResultMetricComparison => {
+    const delta = Number((chVal - dnVal).toFixed(decimals));
+    const direction: ResultMetricComparison["direction"] =
+      Math.abs(delta) < 0.05 ? "same" : delta < 0 ? "down" : "up";
+    const diffText =
+      direction === "same"
+        ? "Unchanged vs Do nothing"
+        : `${direction === "down" ? "↓" : "↑"} ${Math.abs(delta).toFixed(decimals)} ${unit} vs Do nothing`;
+    return {
+      key,
+      label,
+      unit,
+      doNothingValue: dnVal,
+      chosenValue: chVal,
+      delta,
+      direction,
+      betterWhen: "lower",
+      summaryLine: diffText,
+    };
+  };
+
+  return {
+    available: true,
+    doNothingLabel: `${doNothingTile.action_id} (Do nothing)`,
+    chosenLabel: hasApproved
+      ? `${chosenTile.action_id} (${chosenTile.label})`
+      : `${chosenTile.action_id} (Fallback / No safe pass)`,
+    chosenActionId: chosenTile.action_id,
+    hasApprovedPlan: hasApproved,
+    metrics: [
+      makeMetric(
+        "ens",
+        "Energy Not Served",
+        "kWh",
+        dnWorst.energy_not_served_kwh,
+        chWorst.energy_not_served_kwh,
+        1,
+      ),
+      makeMetric("battery", "Battery Energy Used", "kWh", dnBat, chBat, 1),
+      makeMetric(
+        "hotspot",
+        "Worst-Case Hotspot",
+        "°C",
+        dnWorst.peak_hotspot_c,
+        chWorst.peak_hotspot_c,
+        1,
+      ),
+    ],
+    protectedLoadsLine,
   };
 }

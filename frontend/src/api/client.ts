@@ -22,8 +22,10 @@ import type {
 export interface ReplayResponse {
   replay_id: string;
   match: boolean;
-  recomputed_hash: string;
+  hash?: string;
+  recomputed_hash?: string;
   stored_hash: string;
+  plan_response?: PlanResponse | null;
 }
 
 const _env = (import.meta as { env?: Record<string, string | boolean | undefined> }).env;

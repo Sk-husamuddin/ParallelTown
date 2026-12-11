@@ -197,6 +197,15 @@ describe("decisionStory Phase 1 builder", () => {
       "plan_C",
       "plan_D",
     ]);
+
+    // Phase 2: Before vs After Result Cards + Protected Critical Loads line
+    expect(story.comparison.available).toBe(true);
+    expect(story.comparison.hasApprovedPlan).toBe(true);
+    const hotspotMetric = story.comparison.metrics.find((m) => m.key === "hotspot");
+    expect(hotspotMetric?.doNothingValue).toBeCloseTo(108.9, 1);
+    expect(hotspotMetric?.chosenValue).toBeCloseTo(104.2, 1);
+    expect(hotspotMetric?.direction).toBe("down");
+    expect(story.comparison.protectedLoadsLine).toContain("Tier 1 never curtailed");
   });
 
   it("handles a zero-approved-plan case cleanly with blocking constraints and fallback", () => {
