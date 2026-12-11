@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: paralleltown-backend
+    runtime: python
+    plan: free
+    rootDir: .
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: AEGIS_TELEGRAM_ENABLED_DEFAULT
+        value: "false"
+      - key: AEGIS_TELEGRAM_UNLOCK_CODE
+        sync: false
+      - key: AEGIS_CORS_ORIGINS
+        sync: false
+      - key: AEGIS_CORS_ORIGIN_REGEX
+        value: "https://.*\\.vercel\\.app"
+      - key: AEGIS_LLM_PROVIDER
+        value: "groq"
+      - key: AEGIS_LLM_MODEL
+        value: "openai/gpt-oss-120b"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: AEGIS_TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: AEGIS_TELEGRAM_CHAT_ID
+        sync: false

@@ -1,5 +1,6 @@
 import asyncio
 import functools
+import hmac
 import json
 import logging
 import os
@@ -93,6 +94,11 @@ class LLMConfigRequest(BaseModel):
     api_key: str | None = None
 
 
+class TelegramConfigRequest(BaseModel):
+    enabled: bool
+    unlock_code: str | None = None
+
+
 class ApprovalRespondRequest(BaseModel):
     approved: bool
     responded_by: str = "dashboard"
@@ -100,8 +106,26 @@ class ApprovalRespondRequest(BaseModel):
 
 app = FastAPI(title="AegisGrid Twin API", version="2.5.0")
 _venue_origin = os.environ.get("AEGIS_VENUE_ORIGIN")
-_cors_origins = ["http://localhost:5173", "http://127.0.0.1:5173"] + ([_venue_origin] if _venue_origin else [])
-app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_methods=["*"], allow_headers=["*"])
+_extra_origins = [
+    o.strip().rstrip("/")
+    for o in os.environ.get("AEGIS_CORS_ORIGINS", "").split(",")
+    if o.strip()
+]
+_cors_origin_regex = os.environ.get("AEGIS_CORS_ORIGIN_REGEX", "").strip() or None
+_cors_origins = list(
+    dict.fromkeys(
+        ["http://localhost:5173", "http://127.0.0.1:5173"]
+        + ([_venue_origin.strip().rstrip("/")] if _venue_origin else [])
+        + _extra_origins
+    )
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_origin_regex=_cors_origin_regex,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 MOCKS = mock_store.load_all()
 
 
@@ -127,6 +151,32 @@ if _TG_TOKEN and _TG_CHAT:
     TELEGRAM = TelegramClient(_TG_TOKEN, _TG_CHAT)
 
 
+def _default_telegram_enabled() -> bool:
+    raw = os.environ.get("AEGIS_TELEGRAM_ENABLED_DEFAULT", "").strip().lower()
+    return raw in ("1", "true", "yes", "on")
+
+
+_TELEGRAM_ENABLED: bool = _default_telegram_enabled()
+
+
+def is_telegram_enabled() -> bool:
+    return bool(TELEGRAM is not None and _TELEGRAM_ENABLED)
+
+
+def _telegram_unlock_code() -> str:
+    return os.environ.get("AEGIS_TELEGRAM_UNLOCK_CODE", "").strip()
+
+
+def _telegram_status(reachable: bool = False) -> dict[str, Any]:
+    return {
+        "configured": bool(_TG_TOKEN and _TG_CHAT and TELEGRAM is not None),
+        "reachable": reachable,
+        "enabled": is_telegram_enabled(),
+        "unlock_required": bool(_telegram_unlock_code()),
+        "polling": bool(TELEGRAM is not None and getattr(TELEGRAM, "_polling", False)),
+    }
+
+
 # ----------------------------------------------------------------------
 # Global exception handler: never return a bare 500 / stack trace to the UI.
 # CORS middleware still adds its headers to these responses.
@@ -146,7 +196,13 @@ def get_clock(session_id: str = "default") -> SessionClock:
     """Get or create a SessionClock for the given session_id."""
     if session_id not in CLOCKS:
         base_params = SCENARIOS["baseline"]["parameters"]
-        CLOCKS[session_id] = SessionClock(session_id, "baseline", base_params, telegram=TELEGRAM)
+        CLOCKS[session_id] = SessionClock(
+            session_id,
+            "baseline",
+            base_params,
+            telegram=TELEGRAM,
+            telegram_enabled=is_telegram_enabled,
+        )
     return CLOCKS[session_id]
 
 
@@ -209,7 +265,7 @@ async def health_integrations():
     """Integration health: LLM provider + Telegram status, no secrets exposed."""
     llm_status = get_llm_status()
 
-    tg_configured = bool(_TG_TOKEN and _TG_CHAT)
+    tg_configured = bool(_TG_TOKEN and _TG_CHAT and TELEGRAM is not None)
     tg_reachable = False
     if tg_configured and TELEGRAM is not None:
         try:
@@ -219,8 +275,63 @@ async def health_integrations():
 
     return {
         "llm": llm_status,
-        "telegram": {"configured": tg_configured, "reachable": tg_reachable},
+        "telegram": _telegram_status(reachable=tg_reachable),
     }
+
+
+@app.get("/integrations/telegram")
+async def get_telegram_integration():
+    """Return global Telegram switch & readiness status (never returns unlock code or token)."""
+    tg_reachable = False
+    if TELEGRAM is not None:
+        try:
+            tg_reachable = await TELEGRAM.check_reachable()
+        except Exception:
+            tg_reachable = False
+    return {"ok": True, "telegram": _telegram_status(reachable=tg_reachable)}
+
+
+@app.post("/integrations/telegram")
+async def set_telegram_integration(req: TelegramConfigRequest):
+    """Toggle global Telegram alerts ON or OFF (turning ON may require AEGIS_TELEGRAM_UNLOCK_CODE)."""
+    global _TELEGRAM_ENABLED
+    if not req.enabled:
+        _TELEGRAM_ENABLED = False
+        if TELEGRAM is not None:
+            await TELEGRAM.stop_polling()
+        log.info("TELEGRAM_SWITCH enabled=false")
+        return {"ok": True, "telegram": _telegram_status(reachable=False)}
+
+    if TELEGRAM is None:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "TELEGRAM_NOT_CONFIGURED",
+                "reason": "Telegram bot token or chat ID is not configured on the server.",
+            },
+        )
+
+    expected = _telegram_unlock_code()
+    if expected:
+        provided = (req.unlock_code or "").strip()
+        if not hmac.compare_digest(provided, expected):
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "INVALID_UNLOCK_CODE",
+                    "reason": "Invalid or missing unlock code for Telegram notifications.",
+                },
+            )
+
+    _TELEGRAM_ENABLED = True
+    await TELEGRAM.start_polling()
+    tg_reachable = False
+    try:
+        tg_reachable = await TELEGRAM.check_reachable()
+    except Exception:
+        tg_reachable = False
+    log.info("TELEGRAM_SWITCH enabled=true polling=%s reachable=%s", TELEGRAM._polling, tg_reachable)
+    return {"ok": True, "telegram": _telegram_status(reachable=tg_reachable)}
 
 
 @app.get("/llm/models")
@@ -275,9 +386,10 @@ async def llm_config(req: LLMConfigRequest):
 # ----------------------------------------------------------------------
 @app.on_event("startup")
 async def _startup_telegram():
-    """Start Telegram long-polling and warm TLS + planner threadpool on startup."""
+    """Start Telegram long-polling only if enabled by default, and warm planner threadpool."""
     if TELEGRAM is not None:
-        await TELEGRAM.start_polling()
+        if is_telegram_enabled():
+            await TELEGRAM.start_polling()
         asyncio.create_task(TELEGRAM.check_reachable())
     try:
         clk = get_clock("default")
@@ -588,7 +700,7 @@ async def dispatch_approval_telegram(briefing_id: str, x_session_id: str = Heade
         a,
         b,
         approvals=clock._approvals,
-        telegram=clock.telegram,
+        telegram=clock.effective_telegram,
         push=clock._push_agent_msg,
         source_name=a.source or "manual_event",
         need=need,
@@ -610,10 +722,13 @@ async def resend_approval_telegram(briefing_id: str, x_session_id: str = Header(
     b = clock._briefings_by_id.get(briefing_id)
     if a is None or b is None:
         raise HTTPException(status_code=404, detail="briefing not found")
-    if clock.telegram is None:
+    tg = clock.effective_telegram
+    if clock.telegram is not None and tg is None:
+        return {"ok": False, "warning": "Telegram alerts are currently OFF — turn Telegram ON first"}
+    if tg is None:
         return {"ok": False, "warning": "Telegram not configured"}
     try:
-        res = await clock.telegram.send_briefing(
+        res = await tg.send_briefing(
             render_telegram(b), briefing_id, a.status == "pending", source="manual_resend",
         )
         ok = bool(isinstance(res, dict) and res.get("ok"))

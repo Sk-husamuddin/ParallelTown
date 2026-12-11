@@ -40,6 +40,13 @@ interface AppState {
   devMode: boolean;
   lastParser: "fast_path" | "llm" | "refused" | null;
   llmRateLimit: { limited: boolean; code: number | string | null; message: string | null } | null;
+  telegramStatus: {
+    configured: boolean;
+    reachable: boolean;
+    enabled: boolean;
+    unlock_required: boolean;
+    polling: boolean;
+  } | null;
   selectedAgentFilter: AgentZoneId | null;
   cameraFocusRequest: { presetId: string; nonce: number } | null;
   approval: BriefingApproval | null;
@@ -62,6 +69,15 @@ interface AppState {
   setLastParser: (parser: "fast_path" | "llm" | "refused" | null) => void;
   setLlmRateLimit: (
     info: { limited: boolean; code: number | string | null; message: string | null } | null,
+  ) => void;
+  setTelegramStatus: (
+    status: {
+      configured: boolean;
+      reachable: boolean;
+      enabled: boolean;
+      unlock_required: boolean;
+      polling: boolean;
+    } | null,
   ) => void;
   setSelectedAgentFilter: (agentId: AgentZoneId | null) => void;
   requestCameraFocus: (presetId: string) => void;
@@ -98,6 +114,7 @@ export const useAppStore = create<AppState>((set) => ({
   devMode: false,
   lastParser: null,
   llmRateLimit: null,
+  telegramStatus: null,
   selectedAgentFilter: null,
   cameraFocusRequest: null,
   approval: null,
@@ -152,6 +169,7 @@ export const useAppStore = create<AppState>((set) => ({
   setDevMode: (devMode: boolean) => set({ devMode }),
   setLastParser: (lastParser) => set({ lastParser }),
   setLlmRateLimit: (llmRateLimit) => set({ llmRateLimit }),
+  setTelegramStatus: (telegramStatus) => set({ telegramStatus }),
   setSelectedAgentFilter: (selectedAgentFilter) => set({ selectedAgentFilter }),
   requestCameraFocus: (presetId) =>
     set((s) => ({

@@ -51,6 +51,7 @@ export function Playground() {
     activeApproval,
     lastParser,
     llmRateLimit,
+    telegramStatus,
     selectedAgentFilter,
     setState: setLiveState,
     setPlan: setAppPlan,
@@ -59,6 +60,7 @@ export function Playground() {
     addAgentMessage,
     setLastParser,
     setLlmRateLimit,
+    setTelegramStatus,
     setSelectedAgentFilter,
     requestCameraFocus,
     handleApprovalUpdate,
@@ -73,6 +75,7 @@ export function Playground() {
     activeApproval: s.activeApproval,
     lastParser: s.lastParser,
     llmRateLimit: s.llmRateLimit,
+    telegramStatus: s.telegramStatus,
     selectedAgentFilter: s.selectedAgentFilter,
     setState: s.setState,
     setPlan: s.setPlan,
@@ -81,6 +84,7 @@ export function Playground() {
     addAgentMessage: s.addAgentMessage,
     setLastParser: s.setLastParser,
     setLlmRateLimit: s.setLlmRateLimit,
+    setTelegramStatus: s.setTelegramStatus,
     setSelectedAgentFilter: s.setSelectedAgentFilter,
     requestCameraFocus: s.requestCameraFocus,
     handleApprovalUpdate: s.handleApprovalUpdate,
@@ -118,24 +122,73 @@ export function Playground() {
   const [dispatchingTelegram, setDispatchingTelegram] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [showTgUnlock, setShowTgUnlock] = useState(false);
+  const [tgUnlockCode, setTgUnlockCode] = useState("");
+  const [tgToggling, setTgToggling] = useState(false);
+  const [tgError, setTgError] = useState<string | null>(null);
   const [showOptions, setShowOptions] = useState(false);
   const [activeCameraPreset, setActiveCameraPreset] = useState<string>("town");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const dispatchedBidRef = useRef<Set<string>>(new Set());
 
+  const normalizeTg = (tg: HealthIntegrationsResponse["telegram"]) => ({
+    configured: Boolean(tg.configured),
+    reachable: Boolean(tg.reachable),
+    enabled: Boolean(tg.enabled),
+    unlock_required: Boolean(tg.unlock_required),
+    polling: Boolean(tg.polling),
+  });
+
   useEffect(() => {
     let cancelled = false;
     api
       .getHealthIntegrations()
       .then((res) => {
-        if (!cancelled) setIntegrations(res);
+        if (!cancelled) {
+          setIntegrations(res);
+          setTelegramStatus(normalizeTg(res.telegram));
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setTelegramStatus]);
+
+  const tgStatus = telegramStatus ?? integrations?.telegram ?? null;
+  const tgConfigured = tgStatus?.configured ?? false;
+  const tgEnabled = Boolean(tgStatus?.enabled);
+  const tgUnlockRequired = Boolean(tgStatus?.unlock_required);
+
+  const handleToggleTelegramStrip = async (targetEnabled: boolean) => {
+    setTgError(null);
+    if (targetEnabled && tgUnlockRequired && !showTgUnlock && !tgUnlockCode.trim()) {
+      setShowTgUnlock(true);
+      return;
+    }
+    setTgToggling(true);
+    try {
+      const res = await api.postTelegramConfig({
+        enabled: targetEnabled,
+        ...(targetEnabled && tgUnlockCode.trim()
+          ? { unlock_code: tgUnlockCode.trim() }
+          : {}),
+      });
+      setTelegramStatus(normalizeTg(res.telegram));
+      setIntegrations((prev) =>
+        prev ? { ...prev, telegram: res.telegram } : prev,
+      );
+      setShowTgUnlock(false);
+      setTgUnlockCode("");
+    } catch (err) {
+      setTgError(
+        err instanceof Error ? err.message : "Unable to update Telegram switch",
+      );
+    } finally {
+      setTgToggling(false);
+    }
+  };
 
   // Cleanup polling interval on unmount
   useEffect(() => {
@@ -908,6 +961,89 @@ export function Playground() {
               Scenario: {formatScenarioName(liveState?.scenario_id)}
             </span>
           </div>
+          <div className="pt-1 mt-0.5 border-t border-outline flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2 font-mono text-mono-xs">
+              <span className="flex items-center gap-1.5 truncate">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    !tgConfigured
+                      ? "bg-muted"
+                      : tgEnabled
+                      ? "bg-approved-green"
+                      : "bg-warn-amber"
+                  }`}
+                />
+                <span
+                  className={`uppercase font-semibold ${
+                    tgEnabled ? "text-approved-text" : "text-muted"
+                  }`}
+                >
+                  Telegram: {!tgConfigured ? "N/A" : tgEnabled ? "ON" : "OFF"}
+                </span>
+              </span>
+              {tgConfigured && (
+                <button
+                  type="button"
+                  data-testid="playground-telegram-toggle"
+                  disabled={tgToggling}
+                  onClick={() => void handleToggleTelegramStrip(!tgEnabled)}
+                  className={`px-2 py-0.5 rounded border font-mono text-mono-xs uppercase transition-colors duration-state-change disabled:opacity-50 ${
+                    tgEnabled
+                      ? "bg-surface text-veto-text border-veto-red hover:bg-veto-bg"
+                      : "bg-surface text-on-surface border-outline hover:border-primary"
+                  }`}
+                >
+                  {tgToggling
+                    ? "Saving…"
+                    : tgEnabled
+                    ? "Turn OFF"
+                    : "Turn ON"}
+                </button>
+              )}
+            </div>
+            {showTgUnlock && !tgEnabled && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="password"
+                  value={tgUnlockCode}
+                  onChange={(e) => setTgUnlockCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleToggleTelegramStrip(true);
+                    }
+                  }}
+                  placeholder="Unlock code"
+                  aria-label="Telegram unlock code"
+                  className="flex-1 min-w-0 bg-surface border border-outline rounded px-2 py-1 font-mono text-mono-xs text-on-surface focus:border-cobalt-blue outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={tgToggling || !tgUnlockCode.trim()}
+                  onClick={() => void handleToggleTelegramStrip(true)}
+                  className="px-2 py-1 rounded bg-primary text-on-primary font-mono text-mono-xs uppercase disabled:opacity-50"
+                >
+                  Unlock
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTgUnlock(false);
+                    setTgUnlockCode("");
+                    setTgError(null);
+                  }}
+                  className="px-2 py-1 rounded border border-outline bg-surface text-muted font-mono text-mono-xs uppercase hover:text-on-surface"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+            {tgError && (
+              <div className="font-mono text-mono-xs text-veto-text bg-veto-bg border border-veto-red rounded px-2 py-1">
+                {tgError}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Briefing & Decision Section */}
@@ -1086,7 +1222,9 @@ export function Playground() {
                     <span className="font-mono text-mono-xs font-semibold text-signal-orange-text uppercase">
                       {!timerArmed
                         ? dispatchingTelegram
-                          ? "Sending Telegram briefing…"
+                          ? tgEnabled
+                            ? "Sending Telegram briefing…"
+                            : "Starting approval timer…"
                           : "Running 8-stage pipeline…"
                         : "Awaiting manager approval"}
                     </span>
@@ -1105,7 +1243,9 @@ export function Playground() {
                   </div>
                   <div className="font-mono text-mono-xs text-on-surface-muted">
                     {!timerArmed
-                      ? "90s timer starts once 8 stages finish and Telegram sends"
+                      ? tgEnabled
+                        ? "90s timer starts once 8 stages finish and Telegram sends"
+                        : "90s timer starts once 8 pipeline stages finish"
                       : backupActionId
                       ? `Timeout backup: ${backupActionId}`
                       : activeBriefing.approval.fallback.policy}

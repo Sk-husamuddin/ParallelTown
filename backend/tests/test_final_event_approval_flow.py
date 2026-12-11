@@ -65,6 +65,7 @@ def _fresh_clock(session_id: str, *, telegram=None):
                 headers={"x-session-id": session_id})
     clock = get_clock(session_id)
     clock.telegram = telegram
+    clock._telegram_enabled = (lambda _tg=telegram: _tg is not None)
     clock.set_speed(1.0)
     return client, clock
 
@@ -364,3 +365,65 @@ def test_deferred_telegram_sends_after_pipeline_and_starts_timer_after_delivery(
     assert disp2.status_code == 200
     assert disp2.json()["already_dispatched"] is True
     assert len(tg.calls) == 1
+
+
+def test_global_telegram_switch_defaults_off_and_respects_unlock_code(monkeypatch):
+    import app.main as main_mod
+
+    tg = RecordingTelegram()
+    tg._polling = False
+
+    async def _start():
+        tg._polling = True
+
+    async def _stop():
+        tg._polling = False
+
+    tg.start_polling = _start  # type: ignore[attr-defined]
+    tg.stop_polling = _stop    # type: ignore[attr-defined]
+
+    monkeypatch.setattr(main_mod, "TELEGRAM", tg)
+    monkeypatch.setattr(main_mod, "_TG_TOKEN", "TOK")
+    monkeypatch.setattr(main_mod, "_TG_CHAT", "123")
+    monkeypatch.setattr(main_mod, "_TELEGRAM_ENABLED", False)
+    monkeypatch.setenv("AEGIS_TELEGRAM_UNLOCK_CODE", "demo-secret-99")
+    main_mod.CLOCKS.pop("s_tg_switch", None)
+
+    tc = TestClient(main_mod.app)
+    tc.post("/reset", params={"scenario_id": "baseline"}, headers={"x-session-id": "s_tg_switch"})
+
+    # 1. Switch defaults to OFF -> /event does NOT send Telegram and does not create warning spam
+    r_off = tc.post(
+        "/event",
+        json={"text": "heatwave", "confirmed": True},
+        headers={"x-session-id": "s_tg_switch"},
+    )
+    assert r_off.status_code == 200
+    assert len(tg.calls) == 0
+    assert r_off.json()["telegram_warning"] is None
+
+    # 2. Wrong/missing unlock code rejected with 403
+    bad = tc.post("/integrations/telegram", json={"enabled": True, "unlock_code": "wrong"})
+    assert bad.status_code == 403
+    assert main_mod.is_telegram_enabled() is False
+
+    # 3. Valid unlock code turns switch ON and starts polling
+    good = tc.post("/integrations/telegram", json={"enabled": True, "unlock_code": "demo-secret-99"})
+    assert good.status_code == 200
+    assert good.json()["telegram"]["enabled"] is True
+    assert tg._polling is True
+
+    r_on = tc.post(
+        "/event",
+        json={"text": "storm", "confirmed": True},
+        headers={"x-session-id": "s_tg_switch"},
+    )
+    assert r_on.status_code == 200
+    assert len(tg.calls) == 1
+
+    # 4. Turning OFF requires no unlock code and stops polling
+    off = tc.post("/integrations/telegram", json={"enabled": False})
+    assert off.status_code == 200
+    assert off.json()["telegram"]["enabled"] is False
+    assert tg._polling is False
+    main_mod.CLOCKS.pop("s_tg_switch", None)

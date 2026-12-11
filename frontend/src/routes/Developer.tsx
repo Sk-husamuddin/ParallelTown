@@ -17,13 +17,14 @@ import type {
 } from "@/models/contract";
 
 export function Developer() {
-  const { state, wsStatus, simSpeed, simRunning, llmRateLimit, setLlmRateLimit } = useAppStore((s) => ({
+  const { state, wsStatus, simSpeed, simRunning, llmRateLimit, setLlmRateLimit, setTelegramStatus } = useAppStore((s) => ({
     state: s.state,
     wsStatus: s.wsStatus,
     simSpeed: s.simSpeed,
     simRunning: s.simRunning,
     llmRateLimit: s.llmRateLimit,
     setLlmRateLimit: s.setLlmRateLimit,
+    setTelegramStatus: s.setTelegramStatus,
   }));
   const { plan } = useFlowStore((s) => ({ plan: s.plan }));
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -37,6 +38,19 @@ export function Developer() {
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [savingLlm, setSavingLlm] = useState(false);
   const [llmNotice, setLlmNotice] = useState<string | null>(null);
+  const [tgUnlockInput, setTgUnlockInput] = useState("");
+  const [savingTg, setSavingTg] = useState(false);
+  const [tgNotice, setTgNotice] = useState<string | null>(null);
+
+  const syncTgStore = (tg: HealthIntegrationsResponse["telegram"]) => {
+    setTelegramStatus({
+      configured: tg.configured,
+      reachable: tg.reachable,
+      enabled: Boolean(tg.enabled),
+      unlock_required: Boolean(tg.unlock_required),
+      polling: Boolean(tg.polling),
+    });
+  };
 
   const refreshIntegrations = async () => {
     const [h, i, m] = await Promise.all([
@@ -46,6 +60,7 @@ export function Developer() {
     ]);
     setHealth(h);
     setIntegrations(i);
+    syncTgStore(i.telegram);
     if (i.llm.provider) {
       setSelectedProvider(i.llm.provider === "none" ? "groq" : i.llm.provider);
     }
@@ -70,6 +85,7 @@ export function Developer() {
         if (!cancelled) {
           setHealth(h);
           setIntegrations(i);
+          syncTgStore(i.telegram);
           if (i.llm.provider && i.llm.provider !== "none") {
             setSelectedProvider(i.llm.provider);
           }
@@ -89,6 +105,29 @@ export function Developer() {
       cancelled = true;
     };
   }, []);
+
+  const handleToggleTelegram = async (nextEnabled: boolean) => {
+    setSavingTg(true);
+    setTgNotice(null);
+    try {
+      const res = await api.postTelegramConfig({
+        enabled: nextEnabled,
+        ...(nextEnabled && tgUnlockInput.trim() ? { unlock_code: tgUnlockInput.trim() } : {}),
+      });
+      setTgUnlockInput("");
+      syncTgStore(res.telegram);
+      await refreshIntegrations();
+      setTgNotice(
+        res.telegram.enabled
+          ? "Telegram alerts enabled (ON) and polling active."
+          : "Telegram alerts paused (OFF).",
+      );
+    } catch (err) {
+      setTgNotice(err instanceof Error ? err.message : "Failed to update Telegram switch");
+    } finally {
+      setSavingTg(false);
+    }
+  };
 
   const handleSaveLlmConfig = async () => {
     setSavingLlm(true);
@@ -301,13 +340,17 @@ export function Developer() {
                 <span className="text-muted">Telegram: </span>
                 <span
                   className={
-                    integrations.telegram.configured
+                    integrations.telegram.enabled
                       ? "text-approved-text font-semibold"
+                      : integrations.telegram.configured
+                      ? "text-warn-amber font-semibold"
                       : "text-muted"
                   }
                 >
                   {integrations.telegram.configured
-                    ? "configured"
+                    ? integrations.telegram.enabled
+                      ? "ON (live)"
+                      : "OFF (paused)"
                     : "not configured"}
                 </span>{" "}
                 <span className="text-muted">
@@ -315,6 +358,44 @@ export function Developer() {
                 </span>
               </div>
             </div>
+
+            {integrations.telegram.configured && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-outline">
+                <span className="font-mono text-mono-xs text-muted uppercase font-semibold">
+                  Telegram Switch:
+                </span>
+                {!integrations.telegram.enabled && integrations.telegram.unlock_required && (
+                  <input
+                    type="password"
+                    aria-label="Telegram Unlock Code"
+                    value={tgUnlockInput}
+                    onChange={(e) => setTgUnlockInput(e.target.value)}
+                    placeholder="Unlock passphrase"
+                    className="bg-surface-canvas border border-outline rounded px-2.5 py-1 font-mono text-mono-xs text-on-surface"
+                  />
+                )}
+                <button
+                  type="button"
+                  data-testid="dev-telegram-toggle"
+                  onClick={() => void handleToggleTelegram(!integrations.telegram.enabled)}
+                  disabled={savingTg}
+                  className={`px-3 py-1 rounded font-mono text-mono-xs uppercase font-semibold border disabled:opacity-50 ${
+                    integrations.telegram.enabled
+                      ? "bg-approved-bg text-approved-text border-approved-green"
+                      : "bg-surface-canvas text-on-surface border-outline hover:border-primary"
+                  }`}
+                >
+                  {savingTg
+                    ? "Updating…"
+                    : integrations.telegram.enabled
+                    ? "Turn Telegram OFF"
+                    : "Turn Telegram ON"}
+                </button>
+                {tgNotice && (
+                  <span className="font-mono text-mono-xs text-muted">{tgNotice}</span>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-outline">
               <select

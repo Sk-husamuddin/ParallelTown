@@ -97,6 +97,7 @@ class SessionClock:
         scenario_id: str,
         params: dict[str, Any],
         telegram: TelegramClient | None = None,
+        telegram_enabled: Callable[[], bool] | None = None,
     ) -> None:
         self.session_id = session_id
         self.eng = Engine(scenario_id, params, seed=AUTONOMOUS_SEED)
@@ -108,6 +109,7 @@ class SessionClock:
         self.active_ws_clients = 0
         self.task: asyncio.Task | None = None
         self.telegram = telegram
+        self._telegram_enabled = telegram_enabled
         self.last_autonomous_sim_min = -9999.0  # allow immediate first check
         self._approvals = ApprovalService(self._execute, on_change=self._on_approval_change)
         self._push: Callable[[dict], None] | None = None
@@ -119,6 +121,15 @@ class SessionClock:
         self._latest_briefing: dict[str, Any] | None = None
         self._briefings_by_id: dict[str, dict[str, Any]] = {}
         self._plans_by_id: dict[str, dict[str, Any]] = {}
+
+    @property
+    def effective_telegram(self) -> TelegramClient | None:
+        """Return Telegram client only when global Telegram toggle is enabled."""
+        if self.telegram is None:
+            return None
+        if self._telegram_enabled is not None and not self._telegram_enabled():
+            return None
+        return self.telegram
 
     # ------------------------------------------------------------------
     # Session engine access & clock controls
@@ -377,7 +388,7 @@ class SessionClock:
             b = await notify_manager_for_plan(
                 plan_summary,
                 approvals=self._approvals,
-                telegram=self.telegram,
+                telegram=self.effective_telegram,
                 push=self._push_agent_msg,
                 execute=self._execute,
                 trigger=trigger,
@@ -586,8 +597,9 @@ class SessionClock:
         await self._broadcast_approval_update(briefing_id)
 
         # 4. Edit original Telegram message to show final status & remove inline buttons
+        tg = self.effective_telegram
         message_id = approval.telegram_message_id
-        if self.telegram is not None and message_id and approval.status != EXECUTING:
+        if tg is not None and message_id and approval.status != EXECUTING:
             if approval.status == APPROVED:
                 text = f"✅ Approved {hhmm} ({who}) — Plan {approval.action_id} executed."
             elif approval.status == REJECTED_REBRIEF:
@@ -602,7 +614,7 @@ class SessionClock:
 
             async def _edit_tg() -> None:
                 try:
-                    await self.telegram.edit_briefing_status(message_id, text)
+                    await tg.edit_briefing_status(message_id, text)
                 except Exception as exc:
                     log.warning("telegram edit_message failed for %s: %s", briefing_id, exc)
 
@@ -625,11 +637,12 @@ class SessionClock:
             if t["action_id"] != "LIVE" and t["verdict"] == "approved" and t["action_id"] != rejected_id
         ]
 
+        tg = self.effective_telegram
         if not approved_tiles:
             self.resume_after_decision()
-            if self.telegram:
+            if tg:
                 try:
-                    await self.telegram.send_text(
+                    await tg.send_text(
                         f"❌ Rejected {rejected_id} — no other approved plans available. Holding current grid state."
                     )
                 except Exception:
@@ -649,7 +662,7 @@ class SessionClock:
             new_b = await notify_manager_for_plan(
                 rebrief_plan,
                 approvals=self._approvals,
-                telegram=self.telegram,
+                telegram=tg,
                 push=self._push_agent_msg,
                 execute=self._execute,
                 trigger={
@@ -677,9 +690,9 @@ class SessionClock:
         except Exception as exc:
             log.warning("re-brief failed: %s", exc)
             self.resume_after_decision()
-            if self.telegram:
+            if tg:
                 try:
-                    await self.telegram.send_text("❌ Rejected — re-brief failed. Holding current grid state.")
+                    await tg.send_text("❌ Rejected — re-brief failed. Holding current grid state.")
                 except Exception:
                     pass
 

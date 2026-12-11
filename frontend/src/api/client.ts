@@ -26,10 +26,9 @@ export interface ReplayResponse {
   stored_hash: string;
 }
 
-const BASE_URL = (import.meta as { env?: Record<string, string> }).env?.VITE_API_BASE_URL
-  ?? "http://127.0.0.1:8000";
-const WS_URL = (import.meta as { env?: Record<string, string> }).env?.VITE_WS_URL
-  ?? "ws://127.0.0.1:8000/ws";
+const _env = (import.meta as { env?: Record<string, string> }).env;
+const BASE_URL = (_env?.VITE_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
+const WS_URL = (_env?.VITE_WS_URL ?? `${BASE_URL.replace(/^http/, "ws")}/ws`).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   constructor(
@@ -291,6 +290,19 @@ export const api = {
     api_key?: string;
   }): Promise<{ ok: boolean; llm: IntegrationStatus }> {
     const res = await fetch(`${BASE_URL}/llm/config`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+    return handleResponse(res);
+  },
+
+  /** POST /integrations/telegram — toggle global Telegram bot alerts ON/OFF (Option A) */
+  async postTelegramConfig(body: {
+    enabled: boolean;
+    unlock_code?: string;
+  }): Promise<{ ok: boolean; telegram: HealthIntegrationsResponse["telegram"] }> {
+    const res = await fetch(`${BASE_URL}/integrations/telegram`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body),

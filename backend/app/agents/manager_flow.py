@@ -108,10 +108,11 @@ async def dispatch_briefing_telegram(
             pass
 
     return {
-        "ok": bool(briefing.get("telegram_ok")),
+        "ok": True if telegram is None else bool(briefing.get("telegram_ok")),
         "already_dispatched": False,
         "expires_at": approval_obj.expires_at if approval_obj else None,
         "telegram_ok": bool(briefing.get("telegram_ok")),
+        "telegram_disabled": telegram is None,
         "telegram_warning": briefing.get("telegram_warning"),
     }
 

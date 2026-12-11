@@ -387,5 +387,8 @@ export interface HealthIntegrationsResponse {
   telegram: {
     configured: boolean;
     reachable: boolean;
+    enabled?: boolean;
+    unlock_required?: boolean;
+    polling?: boolean;
   };
 }
