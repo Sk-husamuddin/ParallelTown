@@ -31,7 +31,7 @@ from app.planner import build_tiles, DEFAULT_CANDIDATES
 from app.scenario_gen import generate
 from app.benchmark import run_benchmark
 from app.clock_loop import SessionClock, AUTONOMOUS_SEED
-from app.agents.manager_flow import notify_manager_for_plan
+from app.agents.manager_flow import dispatch_briefing_telegram, notify_manager_for_plan
 from app.agents.briefing import render_telegram
 from app.guardrail.rules import (
     evaluate,
@@ -68,6 +68,7 @@ class EventRequest(BaseModel):
     text: str
     event_id: str | None = None
     confirmed: bool = False
+    defer_telegram: bool = False
 
 
 class ScenarioGenerateRequest(BaseModel):
@@ -502,6 +503,7 @@ async def event(req: EventRequest, x_session_id: str = Header(default="default")
             },
             source="manual_event",
             deadline_real_s=90.0,
+            defer_telegram=req.defer_telegram,
         )
         log.info(
             "EVENT_CONFIRM_COMPLETE bid=%s plan_id=%s selected=%s telegram_ok=%s",
@@ -530,6 +532,7 @@ async def event(req: EventRequest, x_session_id: str = Header(default="default")
         "plan": plan_response,
         "briefing": b,
         "telegram_ok": b.get("telegram_ok", False),
+        "telegram_deferred": bool(b.get("telegram_deferred", False)),
         "telegram_warning": b.get("telegram_warning"),
     }
 
@@ -569,6 +572,33 @@ async def approval_state(briefing_id: str, x_session_id: str = Header(default="d
         "plan": clock._latest_plan_response if (
             clock._latest_plan_response and clock._latest_plan_response.get("replay_id") == state.get("plan_id")
         ) else None,
+    }
+
+
+@app.post("/approvals/{briefing_id}/dispatch_telegram")
+async def dispatch_approval_telegram(briefing_id: str, x_session_id: str = Header(default="default")):
+    """Send deferred Telegram briefing AFTER the 8 pipeline stages finish in UI, then start the 90s timer."""
+    clock = get_clock(x_session_id)
+    a = clock._approvals.get(briefing_id)
+    b = clock._briefings_by_id.get(briefing_id)
+    if a is None or b is None:
+        raise HTTPException(status_code=404, detail="briefing not found")
+    need = bool(b.get("approval", {}).get("required", True))
+    res = await dispatch_briefing_telegram(
+        a,
+        b,
+        approvals=clock._approvals,
+        telegram=clock.telegram,
+        push=clock._push_agent_msg,
+        source_name=a.source or "manual_event",
+        need=need,
+        plan_id=a.plan_id,
+        on_telegram_done=clock._broadcast_approval_update,
+    )
+    return {
+        **res,
+        "briefing_id": briefing_id,
+        "approval": clock._approvals.get_state(briefing_id),
     }
 
 

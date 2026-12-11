@@ -72,7 +72,7 @@ class TelegramClient:
         self.chat_id = str(chat_id)
         self.manager_ids = {str(x) for x in (manager_ids or {chat_id})}
         self._http = httpx.AsyncClient(
-            base_url=f"{base}/bot{token}", timeout=5.0, transport=transport
+            base_url=f"{base}/bot{token}", timeout=15.0, transport=transport
         )
         self._offset = 0
         # Outgoing rate limit / dedup state
@@ -88,7 +88,7 @@ class TelegramClient:
     # Low-level API call (never raises into the caller)
     # ------------------------------------------------------------------ #
     async def _call(
-        self, method: str, payload: dict, timeout: float = 5.0
+        self, method: str, payload: dict, timeout: float = 15.0
     ) -> dict | None:
         try:
             r = await self._http.post(

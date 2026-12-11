@@ -68,9 +68,8 @@ interface AppState {
 }
 
 function approvalFromBriefing(b: ManagerBriefing): ActiveApprovalRecord {
-  const rawExpires =
-    b.approval.expires_at ??
-    (b.approval.deadline_real_s != null ? Date.now() / 1000 + b.approval.deadline_real_s : null);
+  // Keep expires_at null when deferred until 8 pipeline stages + Telegram delivery finish
+  const rawExpires = b.approval.expires_at ?? null;
   return {
     briefing_id: b.briefing_id,
     plan_id: b.approval.plan_id ?? b.replay_id ?? null,

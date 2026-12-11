@@ -100,6 +100,7 @@ export interface EventRequest {
   text: string;
   event_id?: string | null;
   confirmed?: boolean;
+  defer_telegram?: boolean;
 }
 
 export interface EventResponse {
@@ -120,6 +121,7 @@ export interface EventResponse {
   plan?: PlanResponse;
   briefing?: ManagerBriefing;
   telegram_ok?: boolean;
+  telegram_deferred?: boolean;
   telegram_warning?: string | null;
 }
 
@@ -443,6 +445,25 @@ export const api = {
       },
     );
     if (res.status === 404) return null;
+    return handleResponse(res);
+  },
+
+  /** POST /approvals/{briefing_id}/dispatch_telegram — send deferred Telegram after 8 pipeline stages finish */
+  async postDispatchApprovalTelegram(briefingId: string): Promise<{
+    ok: boolean;
+    already_dispatched?: boolean;
+    briefing_id: string;
+    expires_at: number | null;
+    telegram_ok: boolean;
+    telegram_warning?: string | null;
+  }> {
+    const res = await fetch(
+      `${BASE_URL}/approvals/${encodeURIComponent(briefingId)}/dispatch_telegram`,
+      {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      },
+    );
     return handleResponse(res);
   },
 

@@ -30,8 +30,11 @@ class Approval:
     status: str = PENDING
     responded_by: str | None = None
     task: asyncio.Task | None = field(default=None, repr=False)
+    deferred_safety_task: asyncio.Task | None = field(default=None, repr=False)
     created_at: float = field(default_factory=time.time)
     expires_at: float | None = None
+    timer_armed: bool = True
+    telegram_dispatched: bool = False
     source: str = "autonomous"  # "autonomous" | "manual_event" | "fallback_rebrief"
     telegram_message_id: int | None = None
     telegram_warning: str | None = None
@@ -64,21 +67,53 @@ class ApprovalService:
         deadline_s: float,
         source: str = "autonomous",
         plan_id: str | None = None,
+        defer_timer: bool = False,
     ) -> Approval:
         now = time.time()
+        eff_deadline = float(deadline_s)
         a = Approval(
             briefing_id=secrets.token_hex(4),
             action_id=action_id,
             fallback_action_id=fallback_action_id,
             emergency_override=emergency_override,
-            deadline_s=float(deadline_s),
+            deadline_s=eff_deadline,
             plan_id=plan_id,
             created_at=now,
-            expires_at=now + float(deadline_s),
+            expires_at=None if defer_timer else (now + eff_deadline),
+            timer_armed=not defer_timer,
             source=source,
-            message=f"Awaiting manager approval for {action_id}",
+            message=(
+                f"Running 8-stage pipeline before briefing for {action_id}…"
+                if defer_timer
+                else f"Awaiting manager approval for {action_id}"
+            ),
         )
         self._items[a.briefing_id] = a
+        if not defer_timer:
+            a.task = asyncio.create_task(self._watch(a))
+        return a
+
+    async def start_timer(
+        self,
+        briefing_id: str,
+        deadline_s: float | None = None,
+    ) -> Approval | None:
+        """Start or reset the real-time deadline countdown once briefing/Telegram is delivered."""
+        a = self._items.get(briefing_id)
+        if a is None or a.status != PENDING:
+            return None
+        if a.deferred_safety_task and not a.deferred_safety_task.done():
+            a.deferred_safety_task.cancel()
+            a.deferred_safety_task = None
+        if a.task and not a.task.done():
+            a.task.cancel()
+        now = time.time()
+        eff_deadline = float(deadline_s if deadline_s is not None else a.deadline_s)
+        a.deadline_s = eff_deadline
+        a.created_at = now
+        a.expires_at = now + eff_deadline
+        a.timer_armed = True
+        a.message = f"Awaiting manager approval for {a.action_id}"
         a.task = asyncio.create_task(self._watch(a))
         return a
 
@@ -105,9 +140,13 @@ class ApprovalService:
         a = self._items.get(briefing_id)
         if a is None:
             return None
-        remaining = 0.0
-        if a.status == PENDING and a.expires_at is not None:
-            remaining = max(0.0, a.expires_at - time.time())
+        if a.status == PENDING:
+            if not a.timer_armed or a.expires_at is None:
+                remaining = float(a.deadline_s)
+            else:
+                remaining = max(0.0, a.expires_at - time.time())
+        else:
+            remaining = 0.0
         return {
             "briefing_id": a.briefing_id,
             "plan_id": a.plan_id,
@@ -120,6 +159,7 @@ class ApprovalService:
             "created_at": a.created_at,
             "expires_at": a.expires_at,
             "deadline_real_s": remaining,
+            "timer_armed": a.timer_armed,
             "emergency_override": a.emergency_override,
             "telegram_message_id": a.telegram_message_id,
             "telegram_warning": a.telegram_warning,
@@ -132,6 +172,8 @@ class ApprovalService:
         superseded_list: list[Approval] = []
         for a in list(self._items.values()):
             if a.status == PENDING and a.briefing_id != exclude_briefing_id:
+                if a.deferred_safety_task and not a.deferred_safety_task.done():
+                    a.deferred_safety_task.cancel()
                 if a.task and not a.task.done():
                     a.task.cancel()
                 a.status = SUPERSEDED
@@ -176,6 +218,8 @@ class ApprovalService:
                 "executed_action_id": None,
             }
 
+        if a.deferred_safety_task and not a.deferred_safety_task.done():
+            a.deferred_safety_task.cancel()
         if a.task and not a.task.done():
             a.task.cancel()
         a.responded_by = who

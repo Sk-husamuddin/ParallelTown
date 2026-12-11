@@ -115,12 +115,14 @@ export function Playground() {
     useState<HealthIntegrationsResponse | null>(null);
   const [approvalSubmitting, setApprovalSubmitting] = useState(false);
   const [resendingTelegram, setResendingTelegram] = useState(false);
+  const [dispatchingTelegram, setDispatchingTelegram] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [activeCameraPreset, setActiveCameraPreset] = useState<string>("town");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const dispatchedBidRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -238,6 +240,7 @@ export function Playground() {
         text: flow.pendingEvent.text,
         event_id: flow.pendingEvent.event_id,
         confirmed: true,
+        defer_telegram: true,
       });
 
       // Clear input & IMMEDIATELY transition from PREVIEW → THINKING (8 stages → 8 simulation tiles → DECISION)
@@ -255,11 +258,8 @@ export function Playground() {
       }
 
       if (evRes.briefing_id) {
-        const expiresAt =
-          evRes.expires_at ??
-          (evRes.deadline_real_s != null
-            ? Date.now() / 1000 + evRes.deadline_real_s
-            : Date.now() / 1000 + 90);
+        // Keep expires_at null when deferred so 90s timer starts ONLY after all 8 stages & Telegram finish
+        const expiresAt = evRes.expires_at ?? null;
         setActiveApproval({
           briefing_id: evRes.briefing_id,
           plan_id: evRes.plan_id ?? evRes.briefing?.replay_id ?? null,
@@ -484,18 +484,57 @@ export function Playground() {
     return () => window.clearInterval(timer);
   }, [isPendingApproval, currentApproval?.briefing_id]);
 
+  // Dispatch deferred Telegram & arm 90s timer ONLY AFTER the 8-stage THINKING playback completes
+  useEffect(() => {
+    const bid = activeApproval?.briefing_id;
+    const st = activeApproval?.status;
+    if (!bid || bid === "replay" || st !== "pending") return;
+    if (activeApproval?.expires_at != null) return;
+    if (flow.status === "THINKING" || flow.status === "PREVIEW" || flow.status === "CONFIRMED") return;
+    if (dispatchedBidRef.current.has(bid)) return;
+
+    dispatchedBidRef.current.add(bid);
+    setDispatchingTelegram(true);
+    api
+      .postDispatchApprovalTelegram(bid)
+      .then((res) => {
+        const latest = useAppStore.getState().activeApproval;
+        if (latest && latest.briefing_id === bid && latest.status === "pending") {
+          setActiveApproval({
+            ...latest,
+            expires_at: res.expires_at ?? Date.now() / 1000 + 90,
+            telegram_warning: res.telegram_warning ?? null,
+          });
+        }
+      })
+      .catch(() => {
+        // Polling & backend safety fallback cover offline errors cleanly
+      })
+      .finally(() => {
+        setDispatchingTelegram(false);
+      });
+  }, [
+    flow.status,
+    activeApproval?.briefing_id,
+    activeApproval?.status,
+    activeApproval?.expires_at,
+    setActiveApproval,
+  ]);
+
   const effectiveExpiresAtMs =
     currentApproval?.expires_at != null
       ? currentApproval.expires_at * 1000
       : activeBriefing?.approval.expires_at != null
       ? activeBriefing.approval.expires_at * 1000
-      : activeBriefing?.approval.deadline_real_s != null
-      ? nowMs + activeBriefing.approval.deadline_real_s * 1000
       : null;
+
+  const timerArmed = effectiveExpiresAtMs != null;
 
   const secondsLeft =
     isPendingApproval && effectiveExpiresAtMs != null
       ? Math.max(0, Math.ceil((effectiveExpiresAtMs - nowMs) / 1000))
+      : isPendingApproval
+      ? 90
       : 0;
 
   // Unified decision button handler — calls POST /approvals/{briefing_id}/respond ONLY
@@ -1045,21 +1084,29 @@ export function Playground() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-mono-xs font-semibold text-signal-orange-text uppercase">
-                      Awaiting manager approval
+                      {!timerArmed
+                        ? dispatchingTelegram
+                          ? "Sending Telegram briefing…"
+                          : "Running 8-stage pipeline…"
+                        : "Awaiting manager approval"}
                     </span>
                     <span
                       data-testid="approval-countdown"
                       className={`font-mono text-mono-sm font-semibold px-2 py-0.5 rounded border tabular-nums ${
-                        secondsLeft <= 10
+                        !timerArmed
+                          ? "bg-surface text-cobalt-blue border-cobalt-blue"
+                          : secondsLeft <= 10
                           ? "bg-veto-bg text-veto-text border-veto-red"
                           : "bg-surface text-signal-orange-text border-signal-orange"
                       }`}
                     >
-                      {secondsLeft}s
+                      {!timerArmed ? "90s queued" : `${secondsLeft}s`}
                     </span>
                   </div>
                   <div className="font-mono text-mono-xs text-on-surface-muted">
-                    {backupActionId
+                    {!timerArmed
+                      ? "90s timer starts once 8 stages finish and Telegram sends"
+                      : backupActionId
                       ? `Timeout backup: ${backupActionId}`
                       : activeBriefing.approval.fallback.policy}
                   </div>
@@ -1067,7 +1114,7 @@ export function Playground() {
                     <button
                       type="button"
                       onClick={() => void handleRespondApproval(true)}
-                      disabled={approvalSubmitting || secondsLeft <= 0}
+                      disabled={approvalSubmitting || (timerArmed && secondsLeft <= 0)}
                       className="flex-1 py-1.5 rounded bg-approved-text text-on-primary font-mono text-mono-xs uppercase disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {approvalSubmitting ? "Executing…" : "Approve & Apply"}
@@ -1075,7 +1122,7 @@ export function Playground() {
                     <button
                       type="button"
                       onClick={() => void handleRespondApproval(false)}
-                      disabled={approvalSubmitting || secondsLeft <= 0}
+                      disabled={approvalSubmitting || (timerArmed && secondsLeft <= 0)}
                       className="flex-1 py-1.5 rounded bg-surface border border-veto-red text-veto-text hover:bg-veto-bg font-mono text-mono-xs uppercase disabled:opacity-50 disabled:cursor-not-allowed"
                       title={
                         backupActionId

@@ -312,3 +312,55 @@ def test_telegram_failure_surfaces_warning():
     state = client.get(f"/approvals/{d['briefing_id']}",
                        headers={"x-session-id": "s_tg_fail"}).json()
     assert state["telegram_warning"]
+
+
+def test_deferred_telegram_sends_after_pipeline_and_starts_timer_after_delivery():
+    class SlowWifiTelegram(RecordingTelegram):
+        async def send_briefing(self, text: str, briefing_id: str, approval_needed: bool, source=None):
+            await asyncio.sleep(0.15)
+            return await super().send_briefing(text, briefing_id, approval_needed, source=source)
+
+    tg = SlowWifiTelegram()
+    client, clock = _fresh_clock("s_defer", telegram=tg)
+
+    # 1. Confirm with defer_telegram=True -> NO Telegram sent yet & timer NOT armed
+    r = client.post(
+        "/event",
+        json={"text": "heatwave", "confirmed": True, "defer_telegram": True},
+        headers={"x-session-id": "s_defer"},
+    )
+    assert r.status_code == 200
+    d = r.json()
+    bid = d["briefing_id"]
+    assert d["telegram_deferred"] is True
+    assert d["expires_at"] is None
+    assert len(tg.calls) == 0
+
+    st_before = client.get(f"/approvals/{bid}", headers={"x-session-id": "s_defer"}).json()
+    assert st_before["timer_armed"] is False
+    assert st_before["expires_at"] is None
+
+    # 2. Dispatch after 8 UI stages finish -> sends Telegram over slow Wi-Fi & arms fresh 90s timer AFTER send
+    import time as _time
+    t_dispatch_start = _time.time()
+    disp = client.post(
+        f"/approvals/{bid}/dispatch_telegram",
+        headers={"x-session-id": "s_defer"},
+    )
+    assert disp.status_code == 200
+    dd = disp.json()
+    assert dd["ok"] is True
+    assert dd["already_dispatched"] is False
+    assert len(tg.calls) == 1
+    assert dd["expires_at"] is not None
+    # Timer must reflect a fresh 90s starting AFTER the 0.15s slow Wi-Fi delivery
+    assert dd["expires_at"] >= t_dispatch_start + 89.9
+
+    # 3. Calling dispatch_telegram a second time is idempotent (no duplicate Telegram)
+    disp2 = client.post(
+        f"/approvals/{bid}/dispatch_telegram",
+        headers={"x-session-id": "s_defer"},
+    )
+    assert disp2.status_code == 200
+    assert disp2.json()["already_dispatched"] is True
+    assert len(tg.calls) == 1

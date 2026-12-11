@@ -309,6 +309,7 @@ class SessionClock:
         trigger: dict[str, Any],
         source: str,
         deadline_real_s: float = 90.0,
+        defer_telegram: bool = False,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """Run the unified 8-stage pipeline, emit ordered stages, then brief."""
         import time
@@ -385,6 +386,7 @@ class SessionClock:
                 deadline_real_s=deadline_real_s,
                 source=source,
                 on_telegram_done=self._broadcast_approval_update,
+                defer_telegram=defer_telegram,
             )
 
             bid = b["briefing_id"]
