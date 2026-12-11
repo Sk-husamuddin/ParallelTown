@@ -123,6 +123,16 @@ export interface BeforeAfterComparison {
   protectedLoadsLine: string;
 }
 
+export interface LlmFutureCandidateView {
+  proposalId: string;
+  rationale: string;
+  actionOneLine: string;
+  statusLabel: "Approved" | "Vetoed" | "Refused" | "Duplicate";
+  inTop3: boolean;
+  hotspotC: number | null;
+  ensKwh: number | null;
+}
+
 export interface DecisionStoryModel {
   scenarioId: string;
   scenarioLabel: string;
@@ -148,6 +158,16 @@ export interface DecisionStoryModel {
   futures: {
     sentence: string;
     items: StoryTileFuture[];
+    llmCandidates: LlmFutureCandidateView[];
+    llmSummary: {
+      proposed: number;
+      approved: number;
+      vetoed: number;
+      refused: number;
+      duplicates: number;
+      inTop3: number;
+      model: string | null;
+    } | null;
     details: StoryDetailItem[];
   };
   physics: {
@@ -449,9 +469,62 @@ export function buildDecisionStory(params: {
 
   // --- Stage 4: 8 Futures Generated ---
   const llmAcceptedCount = plan.tiles.filter((t) => t.source === "llm").length;
+  const llmEv = plan.llm_evidence ?? null;
+  const llmCandidates: LlmFutureCandidateView[] = (llmEv?.proposals ?? []).map((p) => {
+    const lv = p.levers ?? {};
+    const synthTile = {
+      action_id: "plan_B" as const,
+      label: p.proposal_id,
+      parameters: {
+        bess_kw: typeof lv.bess_kw === "number" ? lv.bess_kw : 0,
+        ev_throttle_pct: typeof lv.ev_throttle_pct === "number" ? lv.ev_throttle_pct : 0,
+        cold_storage_curtailed: Boolean(lv.cold_storage_curtailed),
+        pump_pct: typeof lv.pump_pct === "number" ? lv.pump_pct : 1,
+        homes_curtail_pct: typeof lv.homes_curtail_pct === "number" ? lv.homes_curtail_pct : 0,
+        school_curtail_pct: typeof lv.school_curtail_pct === "number" ? lv.school_curtail_pct : 0,
+        reroute_to_line_c: Boolean(lv.reroute_to_line_c),
+      },
+    } as CandidatePlan;
+
+    const statusLabel: LlmFutureCandidateView["statusLabel"] =
+      p.bounds?.status === "refused"
+        ? "Refused"
+        : p.dedupe?.status === "duplicate"
+        ? "Duplicate"
+        : p.worst?.verdict === "approved"
+        ? "Approved"
+        : "Vetoed";
+
+    return {
+      proposalId: p.proposal_id,
+      rationale: p.rationale || "Proposed control adjustment",
+      actionOneLine: describeActionOneLine(synthTile),
+      statusLabel,
+      inTop3: Boolean(p.rank?.in_top3),
+      hotspotC: p.worst?.peak_hotspot_c ?? null,
+      ensKwh: p.worst?.ens_kwh ?? null,
+    };
+  });
+
+  const llmSummary = llmEv
+    ? {
+        proposed: llmEv.summary.proposed,
+        approved: llmEv.summary.approved,
+        vetoed: llmEv.summary.vetoed,
+        refused: llmEv.summary.refused_bounds,
+        duplicates: llmEv.summary.duplicates,
+        inTop3: llmEv.summary.in_top3,
+        model: llmEv.exchange?.model || null,
+      }
+    : null;
+
   const futuresSentence =
     generateStep?.detail ||
-    `Generated ${plan.total_candidates_evaluated} control combinations and selected 7 candidate futures (plus LIVE) covering battery, EV charging, cold storage, and pump controls.`;
+    `Generated ${plan.total_candidates_evaluated} control combinations and selected 7 candidate futures (plus LIVE)${
+      llmEv && llmEv.summary.proposed > 0
+        ? ` including ${llmEv.summary.proposed} LLM-proposed candidates`
+        : ""
+    }.`;
 
   const futureItems: StoryTileFuture[] = plan.tiles.map((t) => ({
     actionId: t.action_id,
@@ -600,6 +673,8 @@ export function buildDecisionStory(params: {
     futures: {
       sentence: futuresSentence,
       items: futureItems,
+      llmCandidates,
+      llmSummary,
       details: futuresDetails,
     },
     physics: {

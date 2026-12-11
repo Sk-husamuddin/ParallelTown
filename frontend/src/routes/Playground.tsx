@@ -308,11 +308,12 @@ export function Playground() {
         setAppPlan(evRes.plan);
       }
       useFlowStore.setState({
-        status: "IDLE",
+        status: evRes.plan ? "REVEAL" : "IDLE",
         pendingEvent: null,
         plan: evRes.plan ?? null,
         briefing: evRes.briefing ?? null,
         planSimMin: liveState?.timestamp_sim_min ?? null,
+        tracePlaying: false,
         eventResponse: {
           parsed_event_id: evRes.parsed_event_id,
           modeled: evRes.modeled,
@@ -349,8 +350,9 @@ export function Playground() {
         });
       }
 
-      // Close preview modal & switch smoothly into the guided Decision Story
-      setActiveRoute("decision-story");
+      if (!evRes.plan) {
+        setActiveRoute("decision-story");
+      }
 
       addAgentMessage({
         id: `usr_evt_${Date.now()}`,
@@ -396,7 +398,8 @@ export function Playground() {
   };
 
   const handleRevealComplete = () => {
-    flow.setRevealComplete();
+    useFlowStore.setState({ status: "IDLE" });
+    setActiveRoute("decision-story");
   };
 
   const handleBackToLive = () => {
@@ -904,7 +907,7 @@ export function Playground() {
             }}
             placeholder="Describe a grid event (e.g., heatwave, storm, blackout, line_b fault)"
             disabled={submitting || flow.status === "PREVIEW" || flow.status === "THINKING" || flow.status === "REVEAL"}
-            className="flex-1 min-w-[180px] bg-surface-canvas border border-outline rounded px-3 py-1.5 font-mono text-mono-xs text-on-surface placeholder:text-muted focus:border-cobalt-blue outline-none"
+            className="w-full sm:w-auto sm:flex-1 min-w-0 bg-surface-canvas border border-outline rounded px-3 py-2 sm:py-1.5 font-mono text-mono-xs text-on-surface placeholder:text-muted focus:border-cobalt-blue outline-none"
           />
           <button
             type="button"
@@ -1339,7 +1342,7 @@ export function Playground() {
         </section>
 
         {/* Agent Message Feed */}
-        <section className="flex-1 flex flex-col min-h-0 p-4 gap-2.5 overflow-hidden">
+        <section className="flex-1 flex flex-col min-h-[220px] lg:min-h-0 p-4 gap-2.5 lg:overflow-hidden">
           <div className="flex items-center justify-between gap-2 shrink-0">
             <h2 className="font-mono text-mono-sm font-semibold text-on-surface uppercase">
               Agent Message Feed
@@ -1366,7 +1369,7 @@ export function Playground() {
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto divide-y divide-outline border-t border-b border-outline pr-1">
+          <div className="max-h-[280px] lg:max-h-none lg:flex-1 overflow-y-auto divide-y divide-outline border-t border-b border-outline pr-1">
             {(() => {
               const activeAgentSpec = selectedAgentFilter
                 ? AGENT_NODES.find((a) => a.id === selectedAgentFilter)

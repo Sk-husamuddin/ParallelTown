@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { LiveScene } from "@/components/LiveScene";
+import { RevealOverlay } from "@/components/Flow/RevealOverlay";
 import { DecisionStoryStepper } from "@/components/Story/DecisionStoryStepper";
 import { useFlowStore } from "@/state/flowStore";
 import { useAppStore } from "@/state/store";
@@ -72,6 +73,7 @@ export function DecisionStory() {
     null,
   );
   const [currentStageIndex, setCurrentStageIndex] = useState(0);
+  const [showPreReveal, setShowPreReveal] = useState(false);
   const [approvalSubmitting, setApprovalSubmitting] = useState(false);
   const [dispatchingTelegram, setDispatchingTelegram] = useState(false);
   const [resendingTelegram, setResendingTelegram] = useState(false);
@@ -231,6 +233,7 @@ export function DecisionStory() {
             llm_used: evRes.llm_used,
           },
         });
+        setShowPreReveal(true);
       }
       if (evRes.briefing_id) {
         const nextStatus: ApprovalStatus =
@@ -590,6 +593,14 @@ export function DecisionStory() {
           )}
         </section>
       </div>
+
+      {/* Show the 8 3D tiles of future before entering the Decision Story */}
+      {showPreReveal && activePlan && (
+        <RevealOverlay
+          plan={activePlan}
+          onComplete={() => setShowPreReveal(false)}
+        />
+      )}
     </div>
   );
 }

@@ -84,7 +84,7 @@ export function ScenarioPresetPicker({
             value={activePresetId}
             disabled={loading}
             onChange={(e) => onSelect(e.target.value as ScenarioPresetId)}
-            className={`appearance-none min-w-[240px] pl-3 pr-8 py-2 rounded border bg-surface font-mono text-mono-sm text-on-surface uppercase tracking-wide border-outline hover:border-primary disabled:opacity-60 disabled:cursor-wait transition-colors duration-state-change`}
+            className={`appearance-none w-full sm:w-auto sm:min-w-[240px] pl-3 pr-8 py-2 rounded border bg-surface font-mono text-mono-sm text-on-surface uppercase tracking-wide border-outline hover:border-primary disabled:opacity-60 disabled:cursor-wait transition-colors duration-state-change`}
           >
             {SCENARIO_PRESETS.map((p) => (
               <option key={p.id} value={p.id}>

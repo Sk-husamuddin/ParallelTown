@@ -208,6 +208,51 @@ describe("decisionStory Phase 1 builder", () => {
     expect(story.comparison.protectedLoadsLine).toContain("Tier 1 never curtailed");
   });
 
+  it("extracts LLM-generated candidate proposals into Stage 4 futures", () => {
+    const withLlm: PlanResponse = {
+      ...samplePlan,
+      llm_evidence: {
+        status: "ok",
+        summary: {
+          proposed: 2,
+          refused_bounds: 0,
+          duplicates: 0,
+          vetoed: 1,
+          approved: 1,
+          in_top3: 1,
+          mean_abs_error: { peak_hotspot_c: 0.4, max_line_pu: 0.02, min_tank_m: 0.1 },
+        },
+        proposals: [
+          {
+            proposal_id: "llm_1",
+            source: "llm",
+            levers: { bess_kw: 240, ev_throttle_pct: 0.2 },
+            rationale: "Discharge battery and trim EV load",
+            predicted: { peak_hotspot_c: 104, max_line_pu: 0.94, min_tank_m: 4.8 },
+            bounds: { status: "pass", reason: null },
+            dedupe: { status: "kept", duplicate_of: null },
+            nominal: { peak_hotspot_c: 102.7, max_line_pu: 0.9, min_tank_m: 4.8, ens_kwh: 23 },
+            worst: { peak_hotspot_c: 104.2, max_line_pu: 0.95, min_tank_m: 4.7, ens_kwh: 23, verdict: "approved", veto_code: null, first_breach: null },
+            rank: { rank_key: [23, 60, 104.2], position: 1, in_top3: true },
+            prediction_error: { peak_hotspot_c: 0.2, max_line_pu: 0.01, min_tank_m: -0.1 },
+          },
+        ],
+        exchange: {
+          model: "openai/gpt-oss-120b",
+          latency_ms: 420,
+          prompt_summary: "heatwave",
+          raw_response: "[]",
+          parse_status: "ok",
+        },
+      },
+    };
+    const story = buildDecisionStory({ plan: withLlm, liveState: baseState });
+    expect(story.futures.llmCandidates).toHaveLength(1);
+    expect(story.futures.llmCandidates[0].statusLabel).toBe("Approved");
+    expect(story.futures.llmCandidates[0].inTop3).toBe(true);
+    expect(story.futures.llmSummary?.model).toBe("openai/gpt-oss-120b");
+  });
+
   it("handles a zero-approved-plan case cleanly with blocking constraints and fallback", () => {
     const allVetoedPlan: PlanResponse = {
       ...samplePlan,

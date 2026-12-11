@@ -54,7 +54,7 @@ export function Futures() {
   });
 
   return (
-    <div className="p-6 h-full overflow-y-auto bg-surface-canvas flex flex-col gap-5">
+    <div className="p-3 sm:p-6 h-full overflow-y-auto bg-surface-canvas flex flex-col gap-4 sm:gap-5">
       <header className="flex flex-wrap items-center justify-between border-b border-outline pb-4 gap-3">
         <div>
           <h1 className="font-mono text-mono-lg font-semibold text-on-surface uppercase">
@@ -128,7 +128,7 @@ export function Futures() {
             <span className="font-mono text-on-surface">LIVE</span>.
           </p>
 
-          <div className="relative w-full h-[440px] rounded border border-primary bg-viewport-dark overflow-hidden shrink-0">
+          <div className="relative w-full h-[680px] sm:h-[640px] lg:h-[440px] rounded border border-primary bg-viewport-dark overflow-hidden shrink-0">
             <ViewportGrid tiles={tiles} />
           </div>
 

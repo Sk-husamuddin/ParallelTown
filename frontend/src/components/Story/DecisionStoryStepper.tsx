@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { BeforeAfterResultCards } from "@/components/Story/BeforeAfterResultCards";
+import { ViewportGrid } from "@/scene/ViewportGrid";
 import { useAppStore, type ActiveApprovalRecord } from "@/state/store";
 import {
   STORY_STAGES,
@@ -580,12 +581,83 @@ export function DecisionStoryStepper({
           </>
         )}
 
-        {/* Stage 4: 8 Futures Generated — 8 tiles appear HERE for the first time */}
+        {/* Stage 4: 8 Futures Generated — 3D 8-tile matrix + LLM candidates */}
         {currentMeta.id === "futures" && (
           <>
             <p className="text-[16px] leading-relaxed text-on-surface">
               {story.futures.sentence}
             </p>
+
+            {/* Real 4x2 3D Viewport Grid for all 8 candidate futures */}
+            <div
+              data-testid="story-8-futures-3d-grid"
+              className="relative w-full h-[680px] sm:h-[640px] lg:h-[420px] rounded border border-primary bg-viewport-dark overflow-hidden"
+            >
+              <ViewportGrid tiles={plan.tiles} />
+            </div>
+
+            {/* LLM-generated candidate proposals when Groq / LLM advisor was active */}
+            {story.futures.llmCandidates.length > 0 && (
+              <div
+                data-testid="story-llm-candidates"
+                className="p-4 rounded border border-cobalt-blue bg-surface-canvas flex flex-col gap-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-mono-sm font-semibold text-cobalt-blue uppercase">
+                    LLM-Generated Candidate Proposals ({story.futures.llmCandidates.length})
+                  </span>
+                  {story.futures.llmSummary && (
+                    <span className="font-mono text-mono-xs text-muted tabular-nums">
+                      {story.futures.llmSummary.approved} approved · {story.futures.llmSummary.inTop3} in Top 3
+                      {story.futures.llmSummary.model ? ` · ${story.futures.llmSummary.model}` : ""}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {story.futures.llmCandidates.map((cand) => (
+                    <div
+                      key={cand.proposalId}
+                      className="p-3 rounded border border-outline bg-surface flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-mono-xs px-1.5 py-0.5 rounded bg-cobalt-blue text-on-cobalt-blue uppercase">
+                            LLM
+                          </span>
+                          <span className="font-mono text-mono-xs font-semibold text-on-surface">
+                            {cand.proposalId}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono text-[11px] px-2 py-0.5 rounded border uppercase ${
+                            cand.statusLabel === "Approved"
+                              ? "bg-approved-bg text-approved-text border-approved-green"
+                              : cand.statusLabel === "Vetoed" || cand.statusLabel === "Refused"
+                              ? "bg-veto-bg text-veto-text border-veto-red"
+                              : "bg-surface-canvas text-muted border-outline"
+                          }`}
+                        >
+                          {cand.statusLabel}
+                          {cand.inTop3 ? " · Top 3" : ""}
+                        </span>
+                      </div>
+                      <div className="text-[15px] font-medium text-on-surface">
+                        {cand.rationale}
+                      </div>
+                      <div className="text-[14px] text-on-surface-muted">
+                        {cand.actionOneLine}
+                      </div>
+                      {cand.hotspotC != null && (
+                        <div className="font-mono text-mono-xs text-muted tabular-nums">
+                          Worst peak {cand.hotspotC.toFixed(1)} °C · ENS {(cand.ensKwh ?? 0).toFixed(1)} kWh
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div
               data-testid="story-8-futures-grid"
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"

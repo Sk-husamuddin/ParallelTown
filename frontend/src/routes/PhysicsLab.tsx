@@ -252,7 +252,7 @@ export function PhysicsLab() {
   return (
     <div className="h-full overflow-y-auto bg-surface-canvas">
       {/* Header + Task 3 preset dropdown (banner + compound stage strip) */}
-      <div className="p-6 pb-0">
+      <div className="p-3 sm:p-6 pb-0">
         <div className="bg-surface border border-outline rounded p-4 flex flex-col gap-3">
           <div>
             <h1 className="font-mono text-mono-lg font-semibold text-on-surface uppercase">
@@ -275,7 +275,7 @@ export function PhysicsLab() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 p-6 pt-4 gap-0">
+      <div className="grid grid-cols-1 xl:grid-cols-12 p-3 sm:p-6 pt-4 gap-4 xl:gap-0">
         {/* Left: 3D preview + chart + guardrail gauges */}
         <section className="xl:col-span-7 flex flex-col gap-4">
           {activeSession ? (
@@ -295,7 +295,7 @@ export function PhysicsLab() {
         </section>
 
         {/* Right: Parameter Console & Verdict Card */}
-        <section className="xl:col-span-5 bg-surface border border-outline xl:border-t-0 xl:border-l p-6 flex flex-col justify-between gap-5">
+        <section className="xl:col-span-5 bg-surface border border-outline xl:border-l-0 p-4 sm:p-6 flex flex-col justify-between gap-5">
           <div className="flex flex-col gap-4">
             <header className="border-b border-outline pb-3">
               <h2 className="font-mono text-mono-md font-semibold text-on-surface uppercase">
@@ -314,9 +314,9 @@ export function PhysicsLab() {
                 return (
                   <label
                     key={s.key}
-                    className="grid grid-cols-12 items-center gap-3 px-3.5 py-2.5"
+                    className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-3 px-3.5 py-2.5"
                   >
-                    <div className="col-span-5">
+                    <div className="sm:col-span-5">
                       <div className="font-body text-body-sm text-on-surface font-medium">
                         {s.label}
                       </div>
@@ -334,9 +334,9 @@ export function PhysicsLab() {
                         const newVal = getSliderValue(s.key, Number(e.target.value));
                         handleSlider(s.key, newVal);
                       }}
-                      className="aegis-slider col-span-5"
+                      className="aegis-slider sm:col-span-5"
                     />
-                    <span className="col-span-2 text-right font-mono text-mono-sm font-semibold text-on-surface tabular-nums">
+                    <span className="sm:col-span-2 text-left sm:text-right font-mono text-mono-sm font-semibold text-on-surface tabular-nums">
                       {displayVal.toFixed(s.step < 1 ? 1 : 0)} {s.unit}
                     </span>
                   </label>

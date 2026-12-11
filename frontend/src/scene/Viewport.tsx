@@ -401,6 +401,11 @@ export function Viewport({
                 </span>
               ) : (
                 <>
+                  {tile?.source === "llm" && (
+                    <span className="text-[10px] font-mono bg-[#7C3AED] px-1.5 py-0.5 text-white font-semibold rounded-sm">
+                      LLM
+                    </span>
+                  )}
                   <span
                     className={`text-[10px] font-mono px-1.5 py-0.5 rounded-sm ${
                       isVetoed

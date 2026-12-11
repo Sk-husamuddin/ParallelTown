@@ -87,7 +87,7 @@ export function AgentThinking() {
   );
 
   return (
-    <div className="p-6 h-full overflow-y-auto bg-surface-canvas flex flex-col gap-5">
+    <div className="p-3 sm:p-6 h-full overflow-y-auto bg-surface-canvas flex flex-col gap-4 sm:gap-5">
       <header className="border-b border-outline pb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-mono text-mono-lg font-semibold text-on-surface uppercase">
@@ -464,7 +464,7 @@ export function AgentThinking() {
       {/* BOTTOM: 2-Column Split (Message Stream + Decision Trace) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start shrink-0">
         {/* Left: Message Stream */}
-        <section className="lg:col-span-7 bg-surface border border-outline rounded p-5 flex flex-col gap-3 min-w-0 overflow-hidden h-[420px]">
+        <section className="lg:col-span-7 bg-surface border border-outline rounded p-4 sm:p-5 flex flex-col gap-3 min-w-0 overflow-hidden h-[340px] lg:h-[420px]">
           <header className="flex items-center justify-between gap-3 border-b border-outline pb-3">
             <h2 className="font-mono text-mono-sm font-semibold text-on-surface uppercase">
               LIVE TELEMETRY & AGENT STREAM

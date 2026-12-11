@@ -74,13 +74,13 @@ export function PreviewCard({
         aria-hidden="true"
       />
       <div
-        className="fixed inset-0 z-[60] flex items-center justify-center p-6 pointer-events-none"
+        className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 pointer-events-none"
         role="dialog"
         aria-modal="true"
         aria-label={isRefused ? "Event Refused" : "Confirm Grid Event"}
       >
         <div
-          className={`bg-surface rounded w-full max-w-xl p-6 pointer-events-auto flex flex-col gap-4 ${
+          className={`bg-surface rounded w-full max-w-xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 pointer-events-auto flex flex-col gap-4 ${
             isRefused
               ? "border-2 border-veto-red"
               : "border border-cobalt-blue"
@@ -201,7 +201,7 @@ export function PreviewCard({
             </div>
           )}
 
-          <footer className="flex items-center gap-3 border-t border-outline pt-4">
+          <footer className="flex flex-wrap items-center gap-2.5 sm:gap-3 border-t border-outline pt-4">
             <button
               type="button"
               onClick={onConfirm}
