@@ -113,21 +113,41 @@ def _run_scenario(scenario_id: str, seed: int, max_candidates: int) -> dict[str,
     state["scenario_id"] = scenario_id
 
     start = time.perf_counter()
-    result = build_tiles(state, seed=seed, max_candidates=max_candidates, return_trace=True)
-    elapsed_ms = (time.perf_counter() - start) * 1000.0
-
+    result = build_tiles(
+        state,
+        seed=seed,
+        max_candidates=max_candidates,
+        return_trace=True,
+        include_llm_candidates=False,
+    )
     trace = result.pop("trace")
+    trace_ms = trace[-1].get("elapsed_ms") if trace else None
+    elapsed_ms = float(trace_ms) if trace_ms is not None else (time.perf_counter() - start) * 1000.0
     best = result["selected_tile"]
     expected = EXPECTED_SCENARIO_VERDICTS[scenario_id]
     actual = best.get("verdict") if best else None
     passed = (actual == expected)
 
     # Compute and store the replay hash (same method as /plan).
-    # Strip elapsed_ms from trace entries — real timings never enter the hash.
+    # Strip elapsed_ms / latency_ms — real timings never enter the hash.
     clean_trace = []
     for step in trace:
         clean = {k: v for k, v in step.items() if k != "elapsed_ms"}
         clean_trace.append(clean)
+
+    ev = result.get("llm_evidence")
+    clean_ev = (
+        {
+            **ev,
+            "exchange": (
+                {k: v for k, v in ev["exchange"].items() if k != "latency_ms"}
+                if isinstance(ev.get("exchange"), dict)
+                else ev.get("exchange")
+            ),
+        }
+        if isinstance(ev, dict)
+        else ev
+    )
 
     hash_input = {
         "scenario_id": result["scenario_id"],
@@ -136,6 +156,7 @@ def _run_scenario(scenario_id: str, seed: int, max_candidates: int) -> dict[str,
         "requires_manager_approval": result["requires_manager_approval"],
         "explanation": result.get("explanation", ""),
         "tiles": result["tiles"],
+        "llm_evidence": clean_ev,
         "trace": clean_trace,
     }
     stored_hash = sha256_hex(hash_input)
@@ -154,6 +175,8 @@ def _run_scenario(scenario_id: str, seed: int, max_candidates: int) -> dict[str,
             if t["action_id"] != "LIVE"
         },
         "tiles": result["tiles"],
+        "llm_evidence": result.get("llm_evidence"),
+        "llm_replay_input": result.get("_llm_replay_input"),
         "trace": trace,
         "stored_hash": stored_hash,
     }

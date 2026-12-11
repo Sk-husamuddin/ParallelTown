@@ -50,6 +50,7 @@ export function Playground() {
     appPlan,
     activeApproval,
     lastParser,
+    llmRateLimit,
     selectedAgentFilter,
     setState: setLiveState,
     setPlan: setAppPlan,
@@ -57,6 +58,7 @@ export function Playground() {
     setActiveApproval,
     addAgentMessage,
     setLastParser,
+    setLlmRateLimit,
     setSelectedAgentFilter,
     requestCameraFocus,
     handleApprovalUpdate,
@@ -70,6 +72,7 @@ export function Playground() {
     appPlan: s.plan,
     activeApproval: s.activeApproval,
     lastParser: s.lastParser,
+    llmRateLimit: s.llmRateLimit,
     selectedAgentFilter: s.selectedAgentFilter,
     setState: s.setState,
     setPlan: s.setPlan,
@@ -77,6 +80,7 @@ export function Playground() {
     setActiveApproval: s.setActiveApproval,
     addAgentMessage: s.addAgentMessage,
     setLastParser: s.setLastParser,
+    setLlmRateLimit: s.setLlmRateLimit,
     setSelectedAgentFilter: s.setSelectedAgentFilter,
     requestCameraFocus: s.requestCameraFocus,
     handleApprovalUpdate: s.handleApprovalUpdate,
@@ -162,6 +166,19 @@ export function Playground() {
           confirmed: false,
         });
         setLastParser(res.parser);
+        api
+          .getHealthIntegrations()
+          .then((h) => {
+            setIntegrations(h);
+            if (h.llm?.rate_limited) {
+              setLlmRateLimit({
+                limited: true,
+                code: h.llm.error_code ?? 429,
+                message: h.llm.error_message ?? "Daily API limit reached.",
+              });
+            }
+          })
+          .catch(() => {});
         flow.setPreview(
           { text: trimmed, event_id: null },
           {
@@ -271,6 +288,19 @@ export function Playground() {
         text: `Event confirmed: ${evRes.parsed_event_id} (${evRes.plan_id ?? ""}) — ${evRes.message}`,
         briefing: null,
       });
+      api
+        .getHealthIntegrations()
+        .then((h) => {
+          setIntegrations(h);
+          if (h.llm?.rate_limited) {
+            setLlmRateLimit({
+              limited: true,
+              code: h.llm.error_code ?? 429,
+              message: h.llm.error_message ?? "Daily API limit reached.",
+            });
+          }
+        })
+        .catch(() => {});
     } catch (err) {
       // Keep dialog open with inline error and re-enabled buttons
       setConfirmError(
@@ -594,18 +624,22 @@ export function Playground() {
     }
   };
 
-  const parserStatusLabel =
-    lastParser === "llm"
-      ? `AI (${integrations?.llm.provider ?? "llm"}${integrations?.llm.model ? ` · ${integrations.llm.model}` : ""})`
-      : lastParser === "fast_path"
-      ? "Offline Rules"
-      : lastParser === "refused"
-      ? "Unsupported Request"
-      : integrations?.llm.ok
-      ? `AI (${integrations.llm.provider}${integrations.llm.model ? ` · ${integrations.llm.model}` : ""})`
-      : integrations?.llm.provider === "groq" && !integrations.llm.key_configured
-      ? "Offline Rules (add GROQ_API_KEY for AI)"
-      : "Offline Rules";
+  const isRateLimited = Boolean(llmRateLimit?.limited || integrations?.llm?.rate_limited);
+  const rateLimitCode = llmRateLimit?.code ?? integrations?.llm?.error_code ?? "429/499";
+
+  const parserStatusLabel = isRateLimited
+    ? `Rate Limited (HTTP ${rateLimitCode}) — Change API Key`
+    : lastParser === "llm"
+    ? `AI (${integrations?.llm.provider ?? "llm"}${integrations?.llm.model ? ` · ${integrations.llm.model}` : ""})`
+    : lastParser === "fast_path"
+    ? "Offline Rules"
+    : lastParser === "refused"
+    ? "Unsupported Request"
+    : integrations?.llm.ok
+    ? `AI (${integrations.llm.provider}${integrations.llm.model ? ` · ${integrations.llm.model}` : ""})`
+    : integrations?.llm.provider === "groq" && !integrations.llm.key_configured
+    ? "Offline Rules (add GROQ_API_KEY for AI)"
+    : "Offline Rules";
 
   const briefingBadge =
     currentStatus === "approved_executed"
@@ -821,7 +855,16 @@ export function Playground() {
             </span>
           </div>
           <div className="flex items-center justify-between font-mono text-mono-xs text-muted gap-2">
-            <span className="truncate">Parser: {parserStatusLabel}</span>
+            <span
+              className={`truncate ${isRateLimited ? "text-veto-text font-semibold" : ""}`}
+              title={
+                isRateLimited
+                  ? "Today's LLM API limit has been used. Go to Developer -> Groq & AI Model Integrations to change your API key."
+                  : parserStatusLabel
+              }
+            >
+              Parser: {parserStatusLabel}
+            </span>
             <span className="truncate" title={liveState?.scenario_id}>
               Scenario: {formatScenarioName(liveState?.scenario_id)}
             </span>

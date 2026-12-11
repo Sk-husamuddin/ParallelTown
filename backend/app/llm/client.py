@@ -17,10 +17,16 @@ import concurrent.futures
 import logging
 import os
 from pathlib import Path
+import sys
 import threading
 from typing import Any
 
-from app.llm.interface import LLMProvider, LLMUnavailable
+from app.llm.interface import (
+    LLMProvider,
+    LLMUnavailable,
+    clear_llm_runtime_error,
+    get_llm_runtime_error,
+)
 from app.llm.providers import (
     AnthropicProvider,
     DEFAULT_GROQ_MODEL,
@@ -45,7 +51,7 @@ _ENV_LOADED = False
 def load_backend_dotenv() -> None:
     """Load backend/.env via os.environ.setdefault (skipped under pytest)."""
     global _ENV_LOADED
-    if _ENV_LOADED or "PYTEST_CURRENT_TEST" in os.environ:
+    if _ENV_LOADED or "PYTEST_CURRENT_TEST" in os.environ or "pytest" in sys.modules:
         return
     _ENV_LOADED = True
     env_path = Path(__file__).resolve().parents[2] / ".env"
@@ -142,11 +148,15 @@ def get_llm_status() -> dict[str, Any]:
     ) else configured_provider == "mock"
     ok = not isinstance(built, NoneProvider)
     model = getattr(built, "model", None) or _resolve_model(configured_provider)
+    err_state = get_llm_runtime_error()
     return {
         "provider": configured_provider,
         "ok": ok,
         "model": model,
         "key_configured": key_configured,
+        "rate_limited": bool(err_state["rate_limited"]),
+        "error_code": err_state["error_code"],
+        "error_message": err_state["error_message"],
         "available_models": list(GROQ_MODELS) if configured_provider == "groq" else [],
     }
 
@@ -179,6 +189,7 @@ def configure_llm(
             if eff_provider == "groq":
                 os.environ["GROQ_API_KEY"] = clean_key
         _CONFIG_VERSION += 1
+    clear_llm_runtime_error()
     return get_llm_status()
 
 

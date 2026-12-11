@@ -10,7 +10,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Sidebar } from "@/components/Sidebar";
 import { PageLoader } from "@/components/PageLoader";
-import { wsClient } from "@/api/client";
+import { api, wsClient } from "@/api/client";
 import { useAppStore } from "@/state/store";
 
 const Playground = lazy(() => import("@/routes/Playground").then((m) => ({ default: m.Playground })));
@@ -48,19 +48,53 @@ export function Layout() {
     wsStatus,
     simSpeed,
     simRunning,
+    llmRateLimit,
+    setLlmRateLimit,
   } = useAppStore((s) => ({
     state: s.state,
     wsStatus: s.wsStatus,
     simSpeed: s.simSpeed,
     simRunning: s.simRunning,
+    llmRateLimit: s.llmRateLimit,
+    setLlmRateLimit: s.setLlmRateLimit,
   }));
 
   const [activeRoute, setActiveRoute] = useState<RouteId>("playground");
   const [routeError, setRouteError] = useState<Error | null>(null);
+  const [rateBannerDismissed, setRateBannerDismissed] = useState(false);
 
   useEffect(() => {
     setRouteError(null);
   }, [activeRoute]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getHealthIntegrations()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.llm?.rate_limited) {
+          setRateBannerDismissed(false);
+          setLlmRateLimit({
+            limited: true,
+            code: res.llm.error_code ?? 429,
+            message:
+              res.llm.error_message ??
+              "LLM API rate limit reached today. Please change your API key.",
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRoute, setLlmRateLimit]);
+
+  useEffect(() => {
+    if (llmRateLimit?.limited) {
+      setRateBannerDismissed(false);
+    }
+  }, [llmRateLimit?.limited, llmRateLimit?.code]);
 
   const RouteComponent =
     ROUTES.find((r) => r.id === activeRoute)?.component ?? Playground;
@@ -213,6 +247,38 @@ export function Layout() {
           </div>
         </div>
       </header>
+
+      {llmRateLimit?.limited && !rateBannerDismissed && (
+        <div
+          data-testid="llm-rate-limit-banner"
+          className="bg-veto-bg border-b border-veto-red px-5 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0"
+        >
+          <div className="flex items-center gap-2 font-mono text-mono-xs text-veto-text">
+            <span className="font-semibold uppercase px-1.5 py-0.5 rounded border border-veto-red bg-surface">
+              HTTP {llmRateLimit.code ?? "429/499"} RATE LIMIT
+            </span>
+            <span>
+              You have used all of today&apos;s LLM API limits — please change your API key in Developer settings.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveRoute("developer")}
+              className="font-mono text-mono-xs px-2.5 py-1 rounded bg-veto-red text-on-primary font-semibold uppercase"
+            >
+              Change API Key
+            </button>
+            <button
+              type="button"
+              onClick={() => setRateBannerDismissed(true)}
+              className="font-mono text-mono-xs px-2 py-1 rounded border border-veto-red text-veto-text bg-surface"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Shell */}
       <div className="flex flex-1 min-h-0 overflow-hidden">

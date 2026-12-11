@@ -39,6 +39,7 @@ interface AppState {
   currentBriefing: ManagerBriefing | null;
   devMode: boolean;
   lastParser: "fast_path" | "llm" | "refused" | null;
+  llmRateLimit: { limited: boolean; code: number | string | null; message: string | null } | null;
   selectedAgentFilter: AgentZoneId | null;
   cameraFocusRequest: { presetId: string; nonce: number } | null;
   approval: BriefingApproval | null;
@@ -59,6 +60,9 @@ interface AppState {
   handleApprovalUpdate: (update: ApprovalUpdate) => void;
   setDevMode: (devMode: boolean) => void;
   setLastParser: (parser: "fast_path" | "llm" | "refused" | null) => void;
+  setLlmRateLimit: (
+    info: { limited: boolean; code: number | string | null; message: string | null } | null,
+  ) => void;
   setSelectedAgentFilter: (agentId: AgentZoneId | null) => void;
   requestCameraFocus: (presetId: string) => void;
 }
@@ -94,13 +98,39 @@ export const useAppStore = create<AppState>((set) => ({
   currentBriefing: null,
   devMode: false,
   lastParser: null,
+  llmRateLimit: null,
   selectedAgentFilter: null,
   cameraFocusRequest: null,
   approval: null,
   activeApproval: null,
 
   setState: (state) => set({ state }),
-  setPlan: (plan) => set({ plan }),
+  setPlan: (plan) =>
+    set((prev) => {
+      const ev = plan?.llm_evidence;
+      const parseStr = ev?.exchange?.parse_status ?? "";
+      const hitLimit =
+        ev?.status === "rate_limited" ||
+        parseStr.includes("rate_limited") ||
+        parseStr.includes("429") ||
+        parseStr.includes("499");
+      if (hitLimit) {
+        const code = parseStr.includes("499") ? 499 : 429;
+        return {
+          plan,
+          llmRateLimit: {
+            limited: true,
+            code,
+            message:
+              `LLM rate limit reached (HTTP ${code}). Today's limit has been used — please change your API key in Developer -> Groq & AI Model Integrations.`,
+          },
+        };
+      }
+      if (ev?.status === "ok") {
+        return { plan, llmRateLimit: null };
+      }
+      return { plan, llmRateLimit: prev.llmRateLimit };
+    }),
   setWsConnected: (wsConnected) => set({ wsConnected }),
   setWsStatus: (wsStatus) => set({ wsStatus }),
   setSimRunning: (simRunning) => set({ simRunning }),
@@ -122,6 +152,7 @@ export const useAppStore = create<AppState>((set) => ({
   setActiveApproval: (activeApproval) => set({ activeApproval }),
   setDevMode: (devMode: boolean) => set({ devMode }),
   setLastParser: (lastParser) => set({ lastParser }),
+  setLlmRateLimit: (llmRateLimit) => set({ llmRateLimit }),
   setSelectedAgentFilter: (selectedAgentFilter) => set({ selectedAgentFilter }),
   requestCameraFocus: (presetId) =>
     set((s) => ({

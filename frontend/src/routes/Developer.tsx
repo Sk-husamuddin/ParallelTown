@@ -17,11 +17,13 @@ import type {
 } from "@/models/contract";
 
 export function Developer() {
-  const { state, wsStatus, simSpeed, simRunning } = useAppStore((s) => ({
+  const { state, wsStatus, simSpeed, simRunning, llmRateLimit, setLlmRateLimit } = useAppStore((s) => ({
     state: s.state,
     wsStatus: s.wsStatus,
     simSpeed: s.simSpeed,
     simRunning: s.simRunning,
+    llmRateLimit: s.llmRateLimit,
+    setLlmRateLimit: s.setLlmRateLimit,
   }));
   const { plan } = useFlowStore((s) => ({ plan: s.plan }));
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -98,6 +100,7 @@ export function Developer() {
         ...(apiKeyInput.trim() ? { api_key: apiKeyInput.trim() } : {}),
       });
       setApiKeyInput("");
+      setLlmRateLimit(null);
       await refreshIntegrations();
       setLlmNotice(
         res.llm.ok
@@ -136,6 +139,20 @@ export function Developer() {
               </span>
               <span className="font-body text-body-sm text-veto-text">
                 WebSocket stream is currently {wsStatus}. Reconnecting automatically to simulation engine.
+              </span>
+            </div>
+          </div>
+        )}
+
+        {(integrations?.llm.rate_limited || llmRateLimit?.limited) && (
+          <div className="bg-veto-bg border border-veto-red rounded p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-mono text-mono-sm font-semibold text-veto-text uppercase">
+                LLM RATE LIMIT EXCEEDED (HTTP {integrations?.llm.error_code ?? llmRateLimit?.code ?? "429/499"})
+              </span>
+              <span className="font-body text-body-sm text-veto-text">
+                You have used today&apos;s LLM API quota/rate limit. Enter a new API key in{" "}
+                <span className="font-mono font-semibold">Groq &amp; AI Model Integrations</span> below and click Apply AI Config.
               </span>
             </div>
           </div>

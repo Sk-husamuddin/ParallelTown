@@ -165,6 +165,14 @@ export function Futures() {
                         <span className="font-mono text-mono-md font-semibold text-on-surface">
                           {tile.action_id}
                         </span>
+                        {tile.source === "llm" && (
+                          <span
+                            title="Proposed by hybrid LLM advisor and verified by physics & guardrail"
+                            className="font-mono text-mono-xs px-1.5 py-0.5 rounded bg-surface-canvas text-cobalt-blue border border-cobalt-blue font-semibold"
+                          >
+                            LLM
+                          </span>
+                        )}
                         {isChosen && (
                           <span className="font-mono text-mono-xs px-1.5 py-0.5 rounded bg-cobalt-blue text-on-cobalt-blue font-semibold">
                             SELECTED

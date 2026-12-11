@@ -19,7 +19,12 @@ from typing import Any
 
 import httpx
 
-from app.llm.interface import LLMProvider, LLMUnavailable
+from app.llm.interface import (
+    LLMProvider,
+    LLMUnavailable,
+    clear_llm_runtime_error,
+    record_llm_runtime_error,
+)
 
 log = logging.getLogger("aegis.llm")
 
@@ -247,11 +252,13 @@ class _BaseHTTPProvider(LLMProvider):
             raise LLMUnavailable(f"{self.provider}: network error: {exc}") from exc
         latency_ms = (_mono() - t0) * 1000
         if r.status_code != 200:
+            record_llm_runtime_error(r.status_code, r.text[:200])
             log.info(
                 "llm provider=%s %s ok=false reason=http_%s latency_ms=%.1f",
                 self.provider, op, r.status_code, latency_ms,
             )
             raise LLMUnavailable(f"{self.provider}: HTTP {r.status_code}: {r.text[:200]}")
+        clear_llm_runtime_error()
         log.info(
             "llm provider=%s %s ok=true latency_ms=%.1f",
             self.provider, op, latency_ms,
@@ -342,17 +349,20 @@ class GroqProvider(_BaseHTTPProvider):
             "model": self.model,
             "messages": messages,
             "temperature": 0.1 if want_json else 0.2,
-            "max_tokens": 800,
+            "max_tokens": 2048,
         }
+        if self.model.lower().startswith("openai/gpt-oss"):
+            payload["reasoning_effort"] = "low"
         if want_json:
             payload["response_format"] = {"type": "json_object"}
         url = f"{self.base_url}/chat/completions"
         try:
             raw = await self._post_json(url, self._headers(), payload, timeout_s)
         except LLMUnavailable as exc:
-            # Some specialized/reasoning models on Groq reject response_format=json_object
-            if want_json and "HTTP 400" in str(exc):
+            # Some specialized/reasoning models on Groq reject response_format or reasoning_effort
+            if "HTTP 400" in str(exc) and ("response_format" in payload or "reasoning_effort" in payload):
                 payload.pop("response_format", None)
+                payload.pop("reasoning_effort", None)
                 raw = await self._post_json(url, self._headers(), payload, timeout_s)
             else:
                 raise
@@ -383,7 +393,7 @@ class GroqProvider(_BaseHTTPProvider):
                 continue
             # Filter out non-chat audio/whisper/guard models unless curated
             low = mid.lower()
-            if any(skip in low for skip in ("whisper", "tts", "playai", "safeguard")):
+            if any(skip in low for skip in ("whisper", "tts", "playai", "safeguard", "prompt-guard")):
                 continue
             cat = catalog_by_id.get(mid)
             items.append({

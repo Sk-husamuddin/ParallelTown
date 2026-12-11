@@ -1,8 +1,8 @@
 {
   "meta": {
     "name": "AegisGrid Twin Integration Contract",
-    "version": "2.7.0",
-    "locked": "2026-12-09",
+    "version": "2.8.0",
+    "locked": "2026-12-11",
     "units": "kW, kVA, C, m, pu (per-unit as fraction)",
     "owners": {
       "backend": "Husamuddin",
@@ -50,6 +50,12 @@
         "New scenario parameters: pump_available, fuel_hours, river_inflow, utility_available, ambient_c override, line_fault for B/C",
         "Native scenario ids: heatwave, outage_fuel, monsoon_pump, compound_disaster (with stages list)",
         "Every preset has at least one guardrail-approved plan; unsolvable stages name failing guardrail id"
+      ],
+      "2.8.0": [
+        "Hybrid LLM-proposed candidate plans: additive advisory inputs alongside deterministic grid candidates (max 8 accepted)",
+        "CandidatePlan gains optional `source` field ('grid' | 'llm')",
+        "LLMEvidence schema + optional PlanResponse.llm_evidence ledger (summary, per-proposal bounds/dedupe/nominal/worst/rank/prediction_error, exchange; latency_ms excluded from replay hash)",
+        "PlanTrace step 'generate' counts extended with grid, llm_proposed, llm_accepted, llm_refused, duplicates"
       ]
     }
   },
@@ -828,6 +834,13 @@
         "label": {
           "type": "string"
         },
+        "source": {
+          "type": "string",
+          "enum": [
+            "grid",
+            "llm"
+          ]
+        },
         "parameters": {
           "type": "object",
           "additionalProperties": false,
@@ -1177,8 +1190,164 @@
             "$ref": "https://aegisgrid.local/schemas/candidate_plan.json"
           }
         },
+        "llm_evidence": {
+          "$ref": "https://aegisgrid.local/schemas/llm_evidence.json"
+        },
         "trace": {
           "$ref": "https://aegisgrid.local/schemas/plan_trace.json"
+        }
+      }
+    },
+    "LLMEvidence": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://aegisgrid.local/schemas/llm_evidence.json",
+      "title": "LLMEvidence",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "summary",
+        "proposals",
+        "exchange"
+      ],
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "proposed",
+            "refused_bounds",
+            "duplicates",
+            "vetoed",
+            "approved",
+            "in_top3",
+            "mean_abs_error"
+          ],
+          "properties": {
+            "proposed": { "type": "integer", "minimum": 0 },
+            "refused_bounds": { "type": "integer", "minimum": 0 },
+            "duplicates": { "type": "integer", "minimum": 0 },
+            "vetoed": { "type": "integer", "minimum": 0 },
+            "approved": { "type": "integer", "minimum": 0 },
+            "in_top3": { "type": "integer", "minimum": 0 },
+            "mean_abs_error": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["peak_hotspot_c", "max_line_pu", "min_tank_m"],
+              "properties": {
+                "peak_hotspot_c": { "type": ["number", "null"] },
+                "max_line_pu": { "type": ["number", "null"] },
+                "min_tank_m": { "type": ["number", "null"] }
+              }
+            }
+          }
+        },
+        "proposals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "proposal_id",
+              "source",
+              "levers",
+              "rationale",
+              "predicted",
+              "bounds",
+              "dedupe",
+              "nominal",
+              "worst",
+              "rank",
+              "prediction_error"
+            ],
+            "properties": {
+              "proposal_id": { "type": "string" },
+              "source": { "type": "string", "enum": ["llm"] },
+              "levers": { "type": "object" },
+              "rationale": { "type": "string" },
+              "predicted": {
+                "type": "object",
+                "properties": {
+                  "peak_hotspot_c": { "type": ["number", "null"] },
+                  "max_line_pu": { "type": ["number", "null"] },
+                  "min_tank_m": { "type": ["number", "null"] }
+                }
+              },
+              "bounds": {
+                "type": "object",
+                "required": ["status", "reason"],
+                "properties": {
+                  "status": { "type": "string", "enum": ["pass", "refused"] },
+                  "reason": { "type": ["string", "null"] }
+                }
+              },
+              "dedupe": {
+                "type": ["object", "null"],
+                "properties": {
+                  "status": { "type": "string", "enum": ["kept", "duplicate"] },
+                  "duplicate_of": { "type": ["string", "null"] }
+                }
+              },
+              "nominal": {
+                "type": ["object", "null"],
+                "properties": {
+                  "peak_hotspot_c": { "type": "number" },
+                  "max_line_pu": { "type": "number" },
+                  "min_tank_m": { "type": "number" },
+                  "ens_kwh": { "type": "number" }
+                }
+              },
+              "worst": {
+                "type": ["object", "null"],
+                "properties": {
+                  "peak_hotspot_c": { "type": "number" },
+                  "max_line_pu": { "type": "number" },
+                  "min_tank_m": { "type": "number" },
+                  "ens_kwh": { "type": "number" },
+                  "verdict": { "type": "string", "enum": ["approved", "vetoed"] },
+                  "veto_code": { "type": ["string", "null"] },
+                  "first_breach": { "type": ["object", "null"] }
+                }
+              },
+              "rank": {
+                "type": ["object", "null"],
+                "properties": {
+                  "rank_key": { "type": "array", "items": { "type": "number" } },
+                  "position": { "type": ["integer", "null"] },
+                  "in_top3": { "type": "boolean" }
+                }
+              },
+              "prediction_error": {
+                "type": ["object", "null"],
+                "properties": {
+                  "peak_hotspot_c": { "type": ["number", "null"] },
+                  "max_line_pu": { "type": ["number", "null"] },
+                  "min_tank_m": { "type": ["number", "null"] }
+                }
+              }
+            }
+          }
+        },
+        "exchange": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "latency_ms",
+            "prompt_summary",
+            "raw_response",
+            "parse_status"
+          ],
+          "properties": {
+            "model": { "type": "string" },
+            "latency_ms": { "type": "number", "minimum": 0 },
+            "prompt_summary": { "type": "string" },
+            "raw_response": { "type": "string" },
+            "parse_status": { "type": "string" }
+          }
         }
       }
     },

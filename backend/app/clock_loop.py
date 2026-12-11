@@ -14,6 +14,7 @@ Each WebSocket session owns a `SessionClock` that:
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import secrets
 from datetime import datetime
@@ -21,6 +22,7 @@ from typing import Any, Callable
 
 from app.engine.sim import Engine
 from app.planner import build_tiles, DEFAULT_CANDIDATES
+from app.agents.llm_candidates import llm_candidates_enabled
 from app.guardrail.rules import HOTSPOT_LIMIT_C, TANK_MIN_M
 from app.agents.manager_flow import notify_manager_for_plan
 from app.agents.briefing import _key as briefing_rank_key
@@ -60,6 +62,14 @@ def _do_nothing_action(outage_active: bool) -> dict[str, Any]:
     }
 
 
+def _strip_llm_timing(ev: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not isinstance(ev, dict):
+        return ev
+    ex = ev.get("exchange")
+    clean_ex = {k: v for k, v in ex.items() if k != "latency_ms"} if isinstance(ex, dict) else ex
+    return {**ev, "exchange": clean_ex}
+
+
 def _plan_hash_input(result: dict, trace: list) -> dict:
     """Build the hash input for a plan result (excludes real timings)."""
     clean_trace = []
@@ -73,6 +83,7 @@ def _plan_hash_input(result: dict, trace: list) -> dict:
         "requires_manager_approval": result["requires_manager_approval"],
         "explanation": result.get("explanation", ""),
         "tiles": result["tiles"],
+        "llm_evidence": _strip_llm_timing(result.get("llm_evidence")),
         "trace": clean_trace,
     }
 
@@ -179,7 +190,12 @@ class SessionClock:
         max_candidates: int,
     ) -> dict[str, Any]:
         """Store plan in replay store and return canonical PlanResponse payload."""
-        result_no_trace = {k: v for k, v in result.items() if k != "trace"}
+        result_no_trace = {
+            k: v for k, v in result.items()
+            if k not in ("trace", "_llm_replay_input")
+        }
+        trace_ms = trace[-1].get("elapsed_ms") if trace else None
+        compute_ms = float(trace_ms) if trace_ms is not None else float(result.get("compute_ms", 0.0))
         hash_input = _plan_hash_input(result_no_trace, trace)
         stored_hash = sha256_hex(hash_input)
         replay_id = result["replay_id"]
@@ -199,6 +215,8 @@ class SessionClock:
                 if t["action_id"] != "LIVE"
             },
             "tiles": result["tiles"],
+            "llm_evidence": result.get("llm_evidence"),
+            "llm_replay_input": result.get("_llm_replay_input"),
             "trace": trace,
             "stored_hash": stored_hash,
         }
@@ -210,12 +228,13 @@ class SessionClock:
             "replay_id": replay_id,
             "scenario_id": result["scenario_id"],
             "total_candidates_evaluated": result["total_candidates_evaluated"],
-            "compute_ms": result.get("compute_ms", 0.0),
+            "compute_ms": round(compute_ms, 2),
             "selected_action_id": result["selected_action_id"],
             "selected_tile": result["selected_tile"],
             "requires_manager_approval": result["requires_manager_approval"],
             "explanation": result.get("explanation", ""),
             "tiles": result["tiles"],
+            "llm_evidence": result.get("llm_evidence"),
             "trace": trace,
         }
         self._latest_plan_response = plan_response
@@ -226,20 +245,18 @@ class SessionClock:
     # ------------------------------------------------------------------
     async def plan_in_executor(self, horizon_min: int, max_candidates: int) -> dict[str, Any]:
         """Run build_tiles in a thread executor and store the replay."""
-        import time
         state = self.planning_state()
-        t0 = time.perf_counter()
         loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(
-            None,
+        fn = functools.partial(
             build_tiles,
             state,
             self.seed,
             max_candidates,
             True,
+            include_llm_candidates=llm_candidates_enabled(for_clock_loop=False),
+            event_summary=f"scenario:{state.get('scenario_id', 'baseline')}",
         )
-        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        result["compute_ms"] = elapsed_ms
+        result = await loop.run_in_executor(None, fn)
         trace = result.pop("trace", None) or []
         plan_response = self._register_plan_result(
             state, result, trace, horizon_min=horizon_min, max_candidates=max_candidates,
@@ -303,12 +320,19 @@ class SessionClock:
             state = self.planning_state()
             outage = bool(state.get("outage_active", False))
 
-            t0 = time.perf_counter()
+            use_llm = llm_candidates_enabled(for_clock_loop=(source == "autonomous"))
+            event_summary = str(trigger.get("text") or trigger.get("event_id") or state.get("scenario_id") or "")
             loop = asyncio.get_event_loop()
-            result = await loop.run_in_executor(
-                None, build_tiles, state, AUTONOMOUS_SEED, DEFAULT_CANDIDATES, True,
+            fn = functools.partial(
+                build_tiles,
+                state,
+                AUTONOMOUS_SEED,
+                DEFAULT_CANDIDATES,
+                True,
+                include_llm_candidates=use_llm,
+                event_summary=event_summary,
             )
-            result["compute_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+            result = await loop.run_in_executor(None, fn)
             trace: list[dict[str, Any]] = result.pop("trace", None) or []
 
             plan_response = self._register_plan_result(

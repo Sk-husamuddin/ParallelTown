@@ -1,4 +1,5 @@
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -152,11 +153,19 @@ def get_clock(session_id: str = "default") -> SessionClock:
 get_clock("default")
 
 
+def _strip_llm_timing(ev: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not isinstance(ev, dict):
+        return ev
+    ex = ev.get("exchange")
+    clean_ex = {k: v for k, v in ex.items() if k != "latency_ms"} if isinstance(ex, dict) else ex
+    return {**ev, "exchange": clean_ex}
+
+
 def _plan_hash_input(result: dict, trace: list) -> dict:
     """Build the hash input for a plan result.
 
-    Excludes compute_ms and trace elapsed_ms (real timings) so the hash
-    stays deterministic across replays and recompute calls.
+    Excludes compute_ms, trace elapsed_ms, and llm_evidence.exchange.latency_ms
+    (real timings) so the hash stays deterministic across replays and recompute calls.
     """
     # Strip elapsed_ms from trace entries — real timings never enter the hash.
     clean_trace = []
@@ -171,6 +180,7 @@ def _plan_hash_input(result: dict, trace: list) -> dict:
         "requires_manager_approval": result["requires_manager_approval"],
         "explanation": result["explanation"],
         "tiles": result["tiles"],
+        "llm_evidence": _strip_llm_timing(result.get("llm_evidence")),
         "trace": clean_trace,
     }
 
@@ -271,7 +281,17 @@ async def _startup_telegram():
     try:
         clk = get_clock("default")
         loop = asyncio.get_event_loop()
-        loop.run_in_executor(None, build_tiles, clk.snapshot(), AUTONOMOUS_SEED, 20, True)
+        loop.run_in_executor(
+            None,
+            functools.partial(
+                build_tiles,
+                clk.snapshot(),
+                AUTONOMOUS_SEED,
+                20,
+                True,
+                include_llm_candidates=False,
+            ),
+        )
     except Exception:
         pass
 
@@ -888,13 +908,21 @@ def replay(replay_id: str, recompute: bool = False):
 
     stored_hash = record.get("stored_hash")
 
-    # If recompute is requested, re-run the planner from stored state + seed.
+    # If recompute is requested, re-run the planner from stored state + seed
+    # (reusing stored LLM candidates without calling the LLM again).
     if recompute:
         from app.planner import build_tiles
         eng_state = record["state"]
         seed = record.get("seed", 42)
         max_candidates = record.get("request", {}).get("max_candidates", DEFAULT_CANDIDATES)
-        recompute_result = build_tiles(eng_state, seed=seed, max_candidates=max_candidates, return_trace=True)
+        recompute_result = build_tiles(
+            eng_state,
+            seed=seed,
+            max_candidates=max_candidates,
+            return_trace=True,
+            include_llm_candidates=False,
+            stored_llm_result=record.get("llm_replay_input"),
+        )
         recompute_trace = recompute_result.pop("trace")
         recompute_hash_input = _plan_hash_input(recompute_result, recompute_trace)
         recomputed_hash = sha256_hex(recompute_hash_input)
@@ -924,6 +952,7 @@ def replay(replay_id: str, recompute: bool = False):
         "requires_manager_approval": record.get("requires_manager_approval", False),
         "explanation": record.get("explanation", ""),
         "tiles": stored_tiles,
+        "llm_evidence": record.get("llm_evidence"),
         "trace": stored_trace,
     }
 

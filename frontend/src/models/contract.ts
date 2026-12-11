@@ -89,9 +89,12 @@ export interface PlanTimelineEntry {
   line_c_pu: number;
 }
 
+export type PlanSource = "grid" | "llm";
+
 export interface CandidatePlan {
   action_id: TileId;
   label: string;
+  source?: PlanSource;
   parameters: PlanParameters;
   nominal_result: PlanResult;
   worst_case_result: PlanResult;
@@ -126,6 +129,81 @@ export interface PlanTraceStep {
 
 export type PlanTrace = PlanTraceStep[]; // 6..12 steps
 
+export interface LLMPredictedMetrics {
+  peak_hotspot_c: number | null;
+  max_line_pu: number | null;
+  min_tank_m: number | null;
+}
+
+export interface LLMBreachInfo {
+  t_min: number;
+  metric: string;
+  value: number;
+  limit: number;
+}
+
+export interface LLMSimMetrics {
+  peak_hotspot_c: number;
+  max_line_pu: number;
+  min_tank_m: number;
+  ens_kwh: number;
+}
+
+export interface LLMWorstMetrics extends LLMSimMetrics {
+  verdict: Verdict;
+  veto_code: string | null;
+  first_breach: LLMBreachInfo | null;
+}
+
+export interface LLMProposalLedgerEntry {
+  proposal_id: string;
+  source: "llm";
+  levers: Partial<PlanParameters> & Record<string, unknown>;
+  rationale: string;
+  predicted: LLMPredictedMetrics;
+  bounds: {
+    status: "pass" | "refused";
+    reason: string | null;
+  };
+  dedupe: {
+    status: "kept" | "duplicate";
+    duplicate_of: string | null;
+  } | null;
+  nominal: LLMSimMetrics | null;
+  worst: LLMWorstMetrics | null;
+  rank: {
+    rank_key: number[];
+    position: number | null;
+    in_top3: boolean;
+  } | null;
+  prediction_error: LLMPredictedMetrics | null;
+}
+
+export interface LLMEvidenceSummary {
+  proposed: number;
+  refused_bounds: number;
+  duplicates: number;
+  vetoed: number;
+  approved: number;
+  in_top3: number;
+  mean_abs_error: LLMPredictedMetrics;
+}
+
+export interface LLMExchange {
+  model: string;
+  latency_ms: number;
+  prompt_summary: string;
+  raw_response: string;
+  parse_status: string;
+}
+
+export interface LLMEvidence {
+  status: string;
+  summary: LLMEvidenceSummary;
+  proposals: LLMProposalLedgerEntry[];
+  exchange: LLMExchange;
+}
+
 export interface PlanResponse {
   replay_id: string;
   scenario_id: string;
@@ -136,6 +214,7 @@ export interface PlanResponse {
   requires_manager_approval: boolean;
   explanation: string;
   tiles: CandidatePlan[]; // exactly 8: [plan_A..plan_G, LIVE]
+  llm_evidence?: LLMEvidence | null;
   trace: PlanTrace;
 }
 
@@ -288,6 +367,9 @@ export interface IntegrationStatus {
   ok: boolean;
   model?: string | null;
   key_configured?: boolean;
+  rate_limited?: boolean;
+  error_code?: number | string | null;
+  error_message?: string | null;
   available_models?: AIModelInfo[];
 }
 

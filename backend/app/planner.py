@@ -26,6 +26,11 @@ from app.guardrail.rules import (
     requires_manager_approval as guardrail_requires_approval,
 )
 from app.agents.ranking import pick_best, rank_key
+from app.agents.llm_candidates import (
+    empty_llm_result,
+    llm_candidates_enabled,
+    propose_candidates,
+)
 
 # Candidate grid (from BACKEND_GUIDE.md §4.2)
 BESS_KW_VALUES = list(range(-100, 401, 50))      # -100 to 400 in 50 kW steps
@@ -487,15 +492,19 @@ def _evaluate_candidate(
         final_state=final_state_wc,
     )
     if not bounds_v.approved:
-        return None  # Refused — out of scope
+        return None, 0.0, 0.0  # Refused — out of scope
 
     # Determine verdict from trajectory/bess/supply check
     if not traj_v.approved:
         verdict = "vetoed"
         veto_reason = traj_v.code
+        first_breach = _find_first_breach(
+            worst_traj, action, state, import_limit_kw, veto_reason
+        )
     else:
         verdict = "approved"
         veto_reason = None
+        first_breach = None
 
     # ENS from worst-case trajectory
     ens_kwh = worst_result["energy_not_served_kwh"]
@@ -524,6 +533,7 @@ def _evaluate_candidate(
     return {
         "verdict": verdict,
         "veto_reason": veto_reason,
+        "_first_breach": first_breach,
         "ens_kwh": ens_kwh,
         "bess_kw": bess_kw,
         "worst_peak_c": worst_peak_c,
@@ -535,6 +545,111 @@ def _evaluate_candidate(
         "final_state": final_state,
         "action": action,
     }, nominal_ms, worst_ms
+
+
+def _action_key(action: dict[str, Any]) -> tuple[Any, ...]:
+    """Canonical hashable key for exact deduplication of control lever dicts."""
+    return (
+        round(float(action.get("bess_kw", 0.0)), 4),
+        round(float(action.get("ev_throttle_pct", 0.0)), 4),
+        bool(action.get("cold_storage_curtailed", False)),
+        round(float(action.get("pump_pct", 1.0)), 4),
+        round(float(action.get("homes_curtail_pct", 0.0)), 4),
+        round(float(action.get("school_curtail_pct", 0.0)), 4),
+        bool(action.get("reroute_to_line_c", False)),
+    )
+
+
+def _find_first_breach(
+    worst_traj: list[dict[str, Any]],
+    action: dict[str, Any],
+    state: dict[str, Any],
+    import_limit_kw: float,
+    veto_code: str | None,
+) -> dict[str, Any] | None:
+    """Locate earliest worst-case step violating the given guardrail veto_code."""
+    if not veto_code or not worst_traj:
+        return None
+
+    start_hotspot = state.get("hotspot_c", 0.0)
+    is_multi = len(worst_traj) > 3
+    if veto_code == "VETO_HOTSPOT":
+        start_idx = (7 if start_hotspot > HOTSPOT_LIMIT_C else 3) if is_multi else 0
+        window = worst_traj[start_idx:] or worst_traj[-1:]
+        offset = start_idx if worst_traj[start_idx:] else len(worst_traj) - 1
+        for i, s in enumerate(window):
+            v = float(s.get("hotspot_c", 0.0))
+            if v > HOTSPOT_LIMIT_C:
+                return {
+                    "t_min": offset + i + 1,
+                    "metric": "hotspot_c",
+                    "value": round(v, 2),
+                    "limit": HOTSPOT_LIMIT_C,
+                }
+    elif veto_code == "VETO_LINE_B_AMPACITY":
+        for i, s in enumerate(worst_traj):
+            v = float(s.get("line_b_pu", 0.0))
+            if v > LINE_MAX_PU:
+                return {
+                    "t_min": i + 1,
+                    "metric": "line_b_pu",
+                    "value": round(v, 3),
+                    "limit": LINE_MAX_PU,
+                }
+    elif veto_code == "VETO_LINE_C_AMPACITY":
+        for i, s in enumerate(worst_traj):
+            v = float(s.get("line_c_pu", 0.0))
+            if v > LINE_MAX_PU:
+                return {
+                    "t_min": i + 1,
+                    "metric": "line_c_pu",
+                    "value": round(v, 3),
+                    "limit": LINE_MAX_PU,
+                }
+    elif veto_code == "VETO_TANK_MIN":
+        for i, s in enumerate(worst_traj):
+            v = float(s.get("tank_m", 0.0))
+            if v < TANK_MIN_M:
+                return {
+                    "t_min": i + 1,
+                    "metric": "tank_m",
+                    "value": round(v, 2),
+                    "limit": TANK_MIN_M,
+                }
+    elif veto_code == "VETO_IMPORT_LIMIT":
+        for i, s in enumerate(worst_traj):
+            v = float(s.get("import_kw", 0.0))
+            if v > import_limit_kw:
+                return {
+                    "t_min": i + 1,
+                    "metric": "import_kw",
+                    "value": round(v, 1),
+                    "limit": round(import_limit_kw, 1),
+                }
+    elif veto_code == VETO_SUPPLY_SHORTFALL:
+        last = worst_traj[-1]
+        supply = (
+            float(last.get("solar_kw", 0.0))
+            + float(action.get("bess_kw", 0.0))
+            + float(last.get("gen_kw", 0.0))
+        )
+        demand = float(last.get("bus_demand_kw", 0.0))
+        return {
+            "t_min": len(worst_traj),
+            "metric": "supply_kw",
+            "value": round(supply, 1),
+            "limit": round(demand, 1),
+        }
+    elif veto_code == "VETO_BESS_LIMIT":
+        bess_soc = float(state.get("bess_soc", 0.5))
+        return {
+            "t_min": 1,
+            "metric": "bess_soc",
+            "value": round(bess_soc, 3),
+            "limit": 0.15 if bess_soc < 0.15 else 0.95,
+        }
+
+    return None
 
 
 def generate_candidates(
@@ -703,6 +818,7 @@ def _build_trace(
     import_limit_kw: float,
     stage_timings: dict[str, float],
     highlight_by_stage: dict[str, list[str]],
+    gen_counts: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Build the full PlanTrace from real run data.
 
@@ -780,15 +896,38 @@ def _build_trace(
     trace.append(_detect_step(state, cum_detect, detect_highlight))
 
     # Step 2: generate
+    has_tier2 = any(
+        e["action"].get("homes_curtail_pct", 0) > 0
+        or e["action"].get("school_curtail_pct", 0) > 0
+        for e in evaluated
+    )
+    if gen_counts is not None:
+        gen_detail = (
+            f"Grid {gen_counts['grid']}, llm proposed {gen_counts['llm_proposed']}, "
+            f"llm accepted {gen_counts['llm_accepted']}, llm refused {gen_counts['llm_refused']}, "
+            f"duplicates {gen_counts['duplicates']}. Tier 2 curtailment was {'not ' if not has_tier2 else ''}needed."
+        )
+        step2_counts = {
+            "candidates": total_candidates,
+            "grid": gen_counts["grid"],
+            "llm_proposed": gen_counts["llm_proposed"],
+            "llm_accepted": gen_counts["llm_accepted"],
+            "llm_refused": gen_counts["llm_refused"],
+            "duplicates": gen_counts["duplicates"],
+        }
+    else:
+        gen_detail = (
+            f"Battery from -100 to 400 kW, EV throttle up to 60%, cold storage and pump options. "
+            f"Tier 2 curtailment was {'not ' if not has_tier2 else ''}needed."
+        )
+        step2_counts = {"candidates": total_candidates}
+
     trace.append(_trace_step(
         2, "generate",
         f"Generated {total_candidates} candidate plans",
-        (
-            f"Battery from -100 to 400 kW, EV throttle up to 60%, cold storage and pump options. "
-            f"Tier 2 curtailment was {'not ' if not any(e['action'].get('homes_curtail_pct', 0) > 0 or e['action'].get('school_curtail_pct', 0) > 0 for e in evaluated) else ''}needed."
-        ),
+        gen_detail,
         cum_generate,
-        {"candidates": total_candidates},
+        step2_counts,
         generate_highlight,
     ))
 
@@ -895,6 +1034,11 @@ def build_tiles(
     seed: int | None = None,
     max_candidates: int = MAX_CANDIDATES,
     return_trace: bool = False,
+    *,
+    include_llm_candidates: bool | None = None,
+    event_summary: str | None = None,
+    stored_llm_result: dict[str, Any] | None = None,
+    llm_client: Any = None,
 ) -> dict[str, Any]:
     """Build 8 tiles (plan_A..plan_G + LIVE) from the current state.
 
@@ -904,7 +1048,6 @@ def build_tiles(
     if seed is None:
         seed = 42  # Deterministic default
 
-    t_planner_start = _now_ms()
     stage_timings: dict[str, float] = {}
 
     import_limit_kw = state.get("import_limit_kw", 1000.0)
@@ -918,8 +1061,69 @@ def build_tiles(
 
     # ---- Stage 2: generate ----
     t_generate_start = _now_ms()
-    candidate_actions = generate_candidates(state, seed, max_candidates)
-    stage_timings["generate"] = _now_ms() - t_generate_start
+    grid_actions = generate_candidates(state, seed, max_candidates)
+    grid_generate_ms = _now_ms() - t_generate_start
+
+    # Hybrid LLM proposals (isolated outside planner compute timing)
+    use_llm = (
+        llm_candidates_enabled(for_clock_loop=False)
+        if include_llm_candidates is None
+        else bool(include_llm_candidates)
+    )
+    if stored_llm_result is not None:
+        llm_raw = stored_llm_result
+    elif use_llm:
+        llm_raw = propose_candidates(
+            state,
+            event_summary=event_summary or f"scenario:{state.get('scenario_id', 'baseline')}",
+            client=llm_client,
+        )
+    else:
+        llm_raw = empty_llm_result(status="disabled", model="none")
+
+    t_merge_start = _now_ms()
+    seen_owner: dict[tuple[Any, ...], str] = {}
+    pool_entries: list[dict[str, Any]] = []
+    for act in grid_actions:
+        k = _action_key(act)
+        if k not in seen_owner:
+            seen_owner[k] = "grid"
+            pool_entries.append({"action": act, "source": "grid", "proposal_id": None})
+
+    raw_proposals = llm_raw.get("proposals") or []
+    dedupe_by_pid: dict[str, dict[str, Any]] = {}
+    n_refused = 0
+    n_dups = 0
+    n_accepted = 0
+
+    for prop in raw_proposals:
+        pid = prop.get("proposal_id", "")
+        bounds = prop.get("bounds") or {}
+        if bounds.get("status") != "pass":
+            n_refused += 1
+            continue
+        act = prop.get("levers") or {}
+        k = _action_key(act)
+        if k in seen_owner:
+            n_dups += 1
+            dedupe_by_pid[pid] = {"status": "duplicate", "duplicate_of": seen_owner[k]}
+            continue
+        if n_accepted >= 8:
+            continue
+        seen_owner[k] = pid
+        n_accepted += 1
+        dedupe_by_pid[pid] = {"status": "kept", "duplicate_of": None}
+        pool_entries.append({"action": act, "source": "llm", "proposal_id": pid})
+
+    candidate_actions = [p["action"] for p in pool_entries]
+    gen_counts = {
+        "grid": len(grid_actions),
+        "llm_proposed": len(raw_proposals),
+        "llm_accepted": n_accepted,
+        "llm_refused": n_refused,
+        "duplicates": n_dups,
+    }
+    stage_timings["generate"] = grid_generate_ms + (_now_ms() - t_merge_start)
 
     # ---- Stages 3 & 4: simulate_nominal / simulate_worst ----
     # Nominal and worst-case are timed separately (not 50/50 apportioned).
@@ -930,15 +1134,20 @@ def build_tiles(
     nominal_params = _state_to_params(state, worst=False)
     worst_params = _state_to_params(state, worst=True)
     evaluated = []
-    for action in candidate_actions:
+    eval_by_pid: dict[str, dict[str, Any]] = {}
+    for entry in pool_entries:
         result, nominal_ms, worst_ms = _evaluate_candidate(
-            state, action, import_limit_kw,
+            state, entry["action"], import_limit_kw,
             nominal_params=nominal_params, worst_params=worst_params,
         )
         sim_nominal_total_ms += nominal_ms
         sim_worst_total_ms += worst_ms
         if result is not None:
+            result["source"] = entry["source"]
+            result["proposal_id"] = entry["proposal_id"]
             evaluated.append(result)
+            if entry["proposal_id"]:
+                eval_by_pid[entry["proposal_id"]] = result
 
     stage_timings["simulate_nominal"] = sim_nominal_total_ms
     stage_timings["simulate_worst"] = sim_worst_total_ms
@@ -1056,6 +1265,7 @@ def build_tiles(
         tiles.append({
             "action_id": action_id,
             "label": _candidate_label(e["action"]),
+            "source": e.get("source", "grid"),
             "parameters": e["action"],
             "nominal_result": e["nominal_result"],
             "worst_case_result": e["worst_case_result"],
@@ -1074,6 +1284,7 @@ def build_tiles(
             if best_in_tiles else "plan_A"
         )
         live_action = best["action"]
+        live_source = best.get("source", "grid")
         live_label = _candidate_label(live_action)
         live_verdict = best["verdict"]
         live_veto_reason = best["veto_reason"]
@@ -1107,6 +1318,7 @@ def build_tiles(
             }
         live_action_id = "plan_A"
         live_action = live_result["action"]
+        live_source = "grid"
         live_label = _candidate_label(live_action)
         live_verdict = live_result["verdict"]
         live_veto_reason = live_result["veto_reason"]
@@ -1119,6 +1331,7 @@ def build_tiles(
     tiles.append({
         "action_id": "LIVE",
         "label": live_label,
+        "source": live_source,
         "parameters": live_action,
         "nominal_result": live_nominal,
         "worst_case_result": live_worst,
@@ -1129,6 +1342,126 @@ def build_tiles(
         "final_state": live_final,
     })
 
+    # Build full LLM Evidence Ledger
+    approved_pos_by_id = {id(ev): idx + 1 for idx, ev in enumerate(approved_sorted)}
+    ledger_proposals: list[dict[str, Any]] = []
+    summary_approved = 0
+    summary_vetoed = 0
+    summary_in_top3 = 0
+    abs_errors: dict[str, list[float]] = {
+        "peak_hotspot_c": [],
+        "max_line_pu": [],
+        "min_tank_m": [],
+    }
+
+    for prop in raw_proposals:
+        pid = prop.get("proposal_id", "")
+        bounds = prop.get("bounds") or {"status": "refused", "reason": "missing bounds"}
+        predicted = prop.get("predicted") or {
+            "peak_hotspot_c": None,
+            "max_line_pu": None,
+            "min_tank_m": None,
+        }
+        entry: dict[str, Any] = {
+            "proposal_id": pid,
+            "source": "llm",
+            "levers": prop.get("levers") or {},
+            "rationale": prop.get("rationale", ""),
+            "predicted": predicted,
+            "bounds": bounds,
+            "dedupe": None,
+            "nominal": None,
+            "worst": None,
+            "rank": None,
+            "prediction_error": None,
+        }
+        if bounds.get("status") != "pass":
+            ledger_proposals.append(entry)
+            continue
+
+        dedupe_info = dedupe_by_pid.get(pid, {"status": "duplicate", "duplicate_of": "grid"})
+        entry["dedupe"] = dedupe_info
+        if dedupe_info.get("status") != "kept":
+            ledger_proposals.append(entry)
+            continue
+
+        ev = eval_by_pid.get(pid)
+        if ev is None:
+            ledger_proposals.append(entry)
+            continue
+
+        nom_r = ev["nominal_result"]
+        wc_r = ev["worst_case_result"]
+        nom_summary = {
+            "peak_hotspot_c": nom_r["peak_hotspot_c"],
+            "max_line_pu": round(max(nom_r["max_line_b_pu"], nom_r["max_line_c_pu"]), 6),
+            "min_tank_m": nom_r["min_tank_m"],
+            "ens_kwh": nom_r["energy_not_served_kwh"],
+        }
+        wc_summary = {
+            "peak_hotspot_c": wc_r["peak_hotspot_c"],
+            "max_line_pu": round(max(wc_r["max_line_b_pu"], wc_r["max_line_c_pu"]), 6),
+            "min_tank_m": wc_r["min_tank_m"],
+            "ens_kwh": wc_r["energy_not_served_kwh"],
+            "verdict": ev["verdict"],
+            "veto_code": ev["veto_reason"],
+            "first_breach": ev.get("_first_breach"),
+        }
+        pos = approved_pos_by_id.get(id(ev))
+        in_top3 = bool(pos is not None and pos <= 3)
+        if ev["verdict"] == "approved":
+            summary_approved += 1
+        else:
+            summary_vetoed += 1
+        if in_top3:
+            summary_in_top3 += 1
+
+        pred_err: dict[str, float | None] = {}
+        for metric in ("peak_hotspot_c", "max_line_pu", "min_tank_m"):
+            pred_val = predicted.get(metric)
+            if pred_val is not None:
+                diff = round(float(wc_summary[metric]) - float(pred_val), 4)
+                pred_err[metric] = diff
+                abs_errors[metric].append(abs(diff))
+            else:
+                pred_err[metric] = None
+
+        entry["nominal"] = nom_summary
+        entry["worst"] = wc_summary
+        entry["rank"] = {
+            "rank_key": list(ev["rank_key"]),
+            "position": pos,
+            "in_top3": in_top3,
+        }
+        entry["prediction_error"] = pred_err
+        ledger_proposals.append(entry)
+
+    mean_abs_error = {
+        metric: (round(sum(vals) / len(vals), 4) if vals else None)
+        for metric, vals in abs_errors.items()
+    }
+    exchange = llm_raw.get("exchange") or {
+        "model": "none",
+        "latency_ms": 0.0,
+        "prompt_summary": "",
+        "raw_response": "",
+        "parse_status": "disabled",
+    }
+    llm_evidence = {
+        "status": llm_raw.get("status", "disabled"),
+        "summary": {
+            "proposed": len(raw_proposals),
+            "refused_bounds": n_refused,
+            "duplicates": n_dups,
+            "vetoed": summary_vetoed,
+            "approved": summary_approved,
+            "in_top3": summary_in_top3,
+            "mean_abs_error": mean_abs_error,
+        },
+        "proposals": ledger_proposals,
+        "exchange": exchange,
+    }
+
     # Explanation
     explanation = _build_explanation(best, outage_active, import_limit_kw)
 
@@ -1136,12 +1469,23 @@ def build_tiles(
     best_action = best["action"] if best else {}
     requires_approval = guardrail_requires_approval(best_action, outage_active)
 
-    # Replay ID (deterministic hash of state + seed)
-    replay_input = {
+    # Replay ID (deterministic hash of state + seed + optional hybrid proposals)
+    replay_input: dict[str, Any] = {
         "state": state,
         "seed": seed,
         "max_candidates": max_candidates,
     }
+    if raw_proposals:
+        replay_input["llm_proposals"] = [
+            {
+                "proposal_id": p.get("proposal_id"),
+                "levers": p.get("levers"),
+                "bounds": p.get("bounds"),
+                "predicted": p.get("predicted"),
+                "rationale": p.get("rationale"),
+            }
+            for p in raw_proposals
+        ]
     replay_id = "rep_" + hashlib.sha256(
         json.dumps(replay_input, sort_keys=True).encode()
     ).hexdigest()[:6]
@@ -1168,9 +1512,21 @@ def build_tiles(
         candidate_actions, evaluated, best_for_trace,
         outage_active, import_limit_kw,
         stage_timings, highlight_by_stage,
+        gen_counts=gen_counts,
     )
 
     total_candidates_evaluated = len(evaluated)
+    planner_compute_ms = round(
+        stage_timings["detect"]
+        + stage_timings["generate"]
+        + stage_timings["simulate_nominal"]
+        + stage_timings["simulate_worst"]
+        + stage_timings["guardrail"]
+        + stage_timings["rank"]
+        + stage_timings["select"]
+        + stage_timings["approval"],
+        2,
+    )
 
     result = {
         "replay_id": replay_id,
@@ -1182,8 +1538,14 @@ def build_tiles(
         "requires_manager_approval": requires_approval,
         "explanation": explanation,
         "tiles": tiles,
-        # Internal (for replay store, not in PlanResponse schema)
+        "llm_evidence": llm_evidence,
+        # Internal (for replay store, excluded when not needed)
         "_seed_used": seed,
+        "_llm_replay_input": {
+            "status": llm_evidence["status"],
+            "proposals": raw_proposals,
+            "exchange": exchange,
+        },
         "trace": trace,
     }
 
