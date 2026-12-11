@@ -26,9 +26,22 @@ export interface ReplayResponse {
   stored_hash: string;
 }
 
-const _env = (import.meta as { env?: Record<string, string> }).env;
-const BASE_URL = (_env?.VITE_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
-const WS_URL = (_env?.VITE_WS_URL ?? `${BASE_URL.replace(/^http/, "ws")}/ws`).replace(/\/+$/, "");
+const _env = (import.meta as { env?: Record<string, string | boolean | undefined> }).env;
+const PROD_BACKEND_URL = "https://paralleltown.onrender.com";
+const _isLocalDev =
+  Boolean(_env?.DEV) &&
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+const BASE_URL = (
+  (typeof _env?.VITE_API_BASE_URL === "string" && _env.VITE_API_BASE_URL) ||
+  (_isLocalDev ? "http://127.0.0.1:8000" : PROD_BACKEND_URL)
+).replace(/\/+$/, "");
+
+const WS_URL = (
+  (typeof _env?.VITE_WS_URL === "string" && _env.VITE_WS_URL) ||
+  `${BASE_URL.replace(/^http/, "ws")}/ws`
+).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   constructor(

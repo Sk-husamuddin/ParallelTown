@@ -331,7 +331,7 @@ function SingleAgentNode({ spec, phase, liveMode, state }: SingleAgentProps) {
         <mesh ref={ringARef} geometry={ringAGeo} material={ringMat} />
         <mesh ref={ringBRef} geometry={ringBGeo} material={ringMat} />
 
-        {liveMode && hovered && (
+        {liveMode && (hovered || isSelected) && (
           <Html
             position={[0, 1.9, 0]}
             center

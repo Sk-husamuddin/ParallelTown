@@ -12,6 +12,7 @@ import { useAppStore } from "@/state/store";
 
 type SidebarItem =
   | "playground"
+  | "decision-story"
   | "agent-thinking"
   | "futures"
   | "physics-lab"
@@ -29,6 +30,11 @@ const ITEMS: { id: SidebarItem; label: string; desc: string }[] = [
     id: "playground",
     label: "Playground",
     desc: "Live 3D town twin, hazard triggers & operator decisions",
+  },
+  {
+    id: "decision-story",
+    label: "Decision Story",
+    desc: "Guided 7-stage plain-English walkthrough of the crisis plan",
   },
   {
     id: "futures",

@@ -14,6 +14,7 @@ import { api, wsClient } from "@/api/client";
 import { useAppStore } from "@/state/store";
 
 const Playground = lazy(() => import("@/routes/Playground").then((m) => ({ default: m.Playground })));
+const DecisionStory = lazy(() => import("@/routes/DecisionStory").then((m) => ({ default: m.DecisionStory })));
 const AgentThinking = lazy(() => import("@/routes/AgentThinking").then((m) => ({ default: m.AgentThinking })));
 const Futures = lazy(() => import("@/routes/Futures").then((m) => ({ default: m.Futures })));
 const PhysicsLab = lazy(() => import("@/routes/PhysicsLab").then((m) => ({ default: m.PhysicsLab })));
@@ -23,6 +24,7 @@ const Developer = lazy(() => import("@/routes/Developer").then((m) => ({ default
 
 type RouteId =
   | "playground"
+  | "decision-story"
   | "agent-thinking"
   | "futures"
   | "physics-lab"
@@ -32,6 +34,7 @@ type RouteId =
 
 const ROUTES: { id: RouteId; component: React.ComponentType }[] = [
   { id: "playground", component: Playground },
+  { id: "decision-story", component: DecisionStory },
   { id: "agent-thinking", component: AgentThinking },
   { id: "futures", component: Futures },
   { id: "physics-lab", component: PhysicsLab },

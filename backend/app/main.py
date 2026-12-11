@@ -111,17 +111,21 @@ _extra_origins = [
     for o in os.environ.get("AEGIS_CORS_ORIGINS", "").split(",")
     if o.strip()
 ]
-_cors_origin_regex = os.environ.get("AEGIS_CORS_ORIGIN_REGEX", "").strip() or None
+_cors_origin_regex = os.environ.get("AEGIS_CORS_ORIGIN_REGEX", r"https://.*\.vercel\.app").strip() or None
 _cors_origins = list(
     dict.fromkeys(
-        ["http://localhost:5173", "http://127.0.0.1:5173"]
+        [
+            "https://paralleltown.vercel.app",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ]
         + ([_venue_origin.strip().rstrip("/")] if _venue_origin else [])
         + _extra_origins
     )
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins,
+    allow_origins=["*"],
     allow_origin_regex=_cors_origin_regex,
     allow_methods=["*"],
     allow_headers=["*"],
