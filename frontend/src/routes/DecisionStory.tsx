@@ -464,7 +464,7 @@ export function DecisionStory() {
   }, [activePlan, replayStatus.loading, setPlan]);
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-surface-canvas p-5 flex flex-col gap-5">
+    <div className="h-full w-full overflow-y-auto bg-surface-canvas p-3 sm:p-5 flex flex-col gap-4 sm:gap-5">
       {/* Header + quick trigger strip */}
       <header className="bg-surface border border-outline rounded p-4 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -524,7 +524,7 @@ export function DecisionStory() {
               </button>
             </div>
           </div>
-          <div className="h-[340px] xl:h-[460px] w-full bg-viewport-dark relative">
+          <div className="h-[240px] sm:h-[340px] xl:h-[460px] w-full bg-viewport-dark relative">
             <LiveScene />
           </div>
         </section>

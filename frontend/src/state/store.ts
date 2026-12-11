@@ -12,6 +12,16 @@ import type {
 import type { WsStatus } from "@/api/client";
 import type { AgentZoneId } from "@/scene/townLayout";
 
+export type RouteId =
+  | "playground"
+  | "decision-story"
+  | "agent-thinking"
+  | "futures"
+  | "physics-lab"
+  | "audit-replay"
+  | "scenarios"
+  | "developer";
+
 export interface ActiveApprovalRecord {
   briefing_id: string;
   plan_id: string | null;
@@ -27,6 +37,7 @@ export interface ActiveApprovalRecord {
 }
 
 interface AppState {
+  activeRoute: RouteId;
   state: MicrogridState | null;
   plan: PlanResponse | null;
   wsConnected: boolean;
@@ -52,6 +63,7 @@ interface AppState {
   approval: BriefingApproval | null;
   activeApproval: ActiveApprovalRecord | null;
 
+  setActiveRoute: (route: RouteId) => void;
   setState: (state: MicrogridState) => void;
   setPlan: (plan: PlanResponse) => void;
   setWsConnected: (connected: boolean) => void;
@@ -101,6 +113,7 @@ function approvalFromBriefing(b: ManagerBriefing): ActiveApprovalRecord {
 }
 
 export const useAppStore = create<AppState>((set) => ({
+  activeRoute: "playground",
   state: null,
   plan: null,
   wsConnected: false,
@@ -120,6 +133,7 @@ export const useAppStore = create<AppState>((set) => ({
   approval: null,
   activeApproval: null,
 
+  setActiveRoute: (activeRoute) => set({ activeRoute }),
   setState: (state) => set({ state }),
   setPlan: (plan) =>
     set((prev) => {

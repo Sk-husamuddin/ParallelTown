@@ -317,7 +317,7 @@ export function DecisionStoryStepper({
   return (
     <div
       data-testid="decision-story-stepper"
-      className="flex flex-col gap-4 bg-surface border border-outline rounded p-5"
+      className="flex flex-col gap-4 bg-surface border border-outline rounded p-3.5 sm:p-5"
     >
       {/* Persistent 7-stage horizontal stepper bar */}
       <nav aria-label="Decision Story stages" className="w-full overflow-x-auto pb-1">
@@ -417,6 +417,16 @@ export function DecisionStoryStepper({
           </span>
         </div>
       </div>
+
+      {/* Replay loading skeleton so waiting never looks frozen */}
+      {replayStatus.loading && (
+        <div
+          data-testid="story-replay-loading"
+          className="px-4 py-3 rounded border border-cobalt-blue bg-surface-canvas font-mono text-mono-xs text-cobalt-blue animate-pulse"
+        >
+          Verifying stored trace & SHA-256 hash…
+        </div>
+      )}
 
       {/* Deterministic Replay verification pill when active */}
       {(replayStatus.verified !== null || replayStatus.error) && (
@@ -880,7 +890,7 @@ export function DecisionStoryStepper({
                     data-testid="story-approve-btn"
                     onClick={() => onRespondApproval(true)}
                     disabled={approvalSubmitting || (timerArmed && secondsLeft <= 0)}
-                    className="flex-1 min-w-[180px] py-2.5 px-4 rounded bg-approved-text text-on-primary font-mono text-mono-sm uppercase font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 min-w-[140px] py-2.5 px-4 rounded bg-approved-text text-on-primary font-mono text-mono-sm uppercase font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {approvalSubmitting
                       ? "Executing…"
@@ -891,7 +901,7 @@ export function DecisionStoryStepper({
                     data-testid="story-reject-btn"
                     onClick={() => onRespondApproval(false)}
                     disabled={approvalSubmitting || (timerArmed && secondsLeft <= 0)}
-                    className="flex-1 min-w-[180px] py-2.5 px-4 rounded bg-surface border border-veto-red text-veto-text hover:bg-veto-bg font-mono text-mono-sm uppercase font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 min-w-[140px] py-2.5 px-4 rounded bg-surface border border-veto-red text-veto-text hover:bg-veto-bg font-mono text-mono-sm uppercase font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {backupActionId ? `Reject → ${backupActionId}` : "Reject"}
                   </button>

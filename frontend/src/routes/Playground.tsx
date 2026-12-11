@@ -64,6 +64,7 @@ export function Playground() {
     setSelectedAgentFilter,
     requestCameraFocus,
     handleApprovalUpdate,
+    setActiveRoute,
   } = useAppStore((s) => ({
     state: s.state,
     wsStatus: s.wsStatus,
@@ -88,6 +89,7 @@ export function Playground() {
     setSelectedAgentFilter: s.setSelectedAgentFilter,
     requestCameraFocus: s.requestCameraFocus,
     handleApprovalUpdate: s.handleApprovalUpdate,
+    setActiveRoute: s.setActiveRoute,
   }));
 
   const flow = useFlowStore((s) => ({
@@ -304,14 +306,28 @@ export function Playground() {
       }
       if (evRes.plan) {
         setAppPlan(evRes.plan);
-        useFlowStore.setState({ briefing: evRes.briefing ?? null });
-        flow.setThinking(evRes.plan, liveState?.timestamp_sim_min ?? null);
-      } else {
-        flow.setIdle();
       }
+      useFlowStore.setState({
+        status: "IDLE",
+        pendingEvent: null,
+        plan: evRes.plan ?? null,
+        briefing: evRes.briefing ?? null,
+        planSimMin: liveState?.timestamp_sim_min ?? null,
+        eventResponse: {
+          parsed_event_id: evRes.parsed_event_id,
+          modeled: evRes.modeled,
+          message: evRes.message,
+          proposed_deltas: evRes.proposed_deltas,
+          parser: evRes.parser,
+          llm_used: evRes.llm_used,
+        },
+      });
 
       if (evRes.briefing_id) {
-        // Keep expires_at null when deferred so 90s timer starts ONLY after all 8 stages & Telegram finish
+        const nextStatus: import("@/models/contract").ApprovalStatus =
+          (evRes.briefing?.approval?.status as import("@/models/contract").ApprovalStatus | undefined) ??
+          (evRes.requires_manager_approval ? "pending" : "not_required");
+        // Keep expires_at null when deferred so 90s timer starts ONLY in Stage 7 / post-pipeline
         const expiresAt = evRes.expires_at ?? null;
         setActiveApproval({
           briefing_id: evRes.briefing_id,
@@ -324,7 +340,7 @@ export function Playground() {
             evRes.backup_plan_id ??
             evRes.briefing?.approval.fallback.action_id ??
             null,
-          status: evRes.requires_manager_approval ? "pending" : "not_required",
+          status: nextStatus,
           source: "manual_event",
           responded_by: null,
           expires_at: expiresAt,
@@ -332,6 +348,9 @@ export function Playground() {
           telegram_warning: evRes.telegram_warning ?? null,
         });
       }
+
+      // Close preview modal & switch smoothly into the guided Decision Story
+      setActiveRoute("decision-story");
 
       addAgentMessage({
         id: `usr_evt_${Date.now()}`,
@@ -749,11 +768,11 @@ export function Playground() {
       : { text: "STANDBY", cls: "bg-approved-bg text-approved-text border-approved-green" };
 
   return (
-    <div className="w-full h-full flex overflow-hidden relative bg-surface-canvas">
+    <div className="w-full h-full flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden relative bg-surface-canvas">
       {/* Center Workspace: Camera Strip + Dark Framed 3D Viewport + Event Bar */}
-      <main className="flex-1 flex flex-col min-w-0 p-4 lg:p-5 gap-3 overflow-hidden">
-        {/* Camera Focus Chips */}
-        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+      <main className="flex-1 flex flex-col min-w-0 p-3 sm:p-4 lg:p-5 gap-3 lg:overflow-hidden">
+        {/* Camera Focus Chips (horizontally swipeable on mobile, wrapping on desktop) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap pb-1 sm:pb-0 shrink-0">
           <span className="font-mono text-mono-xs text-muted uppercase mr-1">
             CAMERA:
           </span>
@@ -811,7 +830,7 @@ export function Playground() {
           </div>
 
           {/* R3F 3D Canvas Mount */}
-          <div className="relative flex-1 min-h-0">
+          <div className="relative flex-1 min-h-[300px] sm:min-h-[380px] lg:min-h-0">
             <LiveScene />
 
             {/* Compact 3D Utility & Agent Legend Pill */}
@@ -920,10 +939,10 @@ export function Playground() {
         </div>
       </main>
 
-      {/* Right Column: Inspector Drawer (360-400px white #FFFFFF panel) */}
+      {/* Right Column: Inspector Drawer (stacks cleanly below 3D scene on mobile) */}
       <aside
         aria-label="Operations panel"
-        className="w-[360px] xl:w-[400px] shrink-0 h-full bg-surface border-l border-outline flex flex-col overflow-hidden"
+        className="w-full lg:w-[360px] xl:w-[400px] shrink-0 lg:h-full bg-surface border-t lg:border-t-0 lg:border-l border-outline flex flex-col lg:overflow-hidden"
       >
         {/* Connection / Parser / Scenario Header Strip */}
         <div className="p-3.5 border-b border-outline bg-surface-canvas flex flex-col gap-1.5 shrink-0">
@@ -1049,7 +1068,7 @@ export function Playground() {
         {/* Briefing & Decision Section */}
         <section
           data-testid="briefing-panel"
-          className="p-4 border-b border-outline max-h-[58%] overflow-y-auto flex flex-col gap-3 shrink-0"
+          className="p-4 border-b border-outline lg:max-h-[58%] lg:overflow-y-auto flex flex-col gap-3 shrink-0"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-mono text-mono-sm font-semibold text-on-surface uppercase">

@@ -11,7 +11,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import { Sidebar } from "@/components/Sidebar";
 import { PageLoader } from "@/components/PageLoader";
 import { api, wsClient } from "@/api/client";
-import { useAppStore } from "@/state/store";
+import { useAppStore, type RouteId } from "@/state/store";
 
 const Playground = lazy(() => import("@/routes/Playground").then((m) => ({ default: m.Playground })));
 const DecisionStory = lazy(() => import("@/routes/DecisionStory").then((m) => ({ default: m.DecisionStory })));
@@ -21,16 +21,6 @@ const PhysicsLab = lazy(() => import("@/routes/PhysicsLab").then((m) => ({ defau
 const AuditReplay = lazy(() => import("@/routes/AuditReplay").then((m) => ({ default: m.AuditReplay })));
 const Scenarios = lazy(() => import("@/routes/Scenarios").then((m) => ({ default: m.Scenarios })));
 const Developer = lazy(() => import("@/routes/Developer").then((m) => ({ default: m.Developer })));
-
-type RouteId =
-  | "playground"
-  | "decision-story"
-  | "agent-thinking"
-  | "futures"
-  | "physics-lab"
-  | "audit-replay"
-  | "scenarios"
-  | "developer";
 
 const ROUTES: { id: RouteId; component: React.ComponentType }[] = [
   { id: "playground", component: Playground },
@@ -47,6 +37,8 @@ const SPEEDS = [1, 2, 5, 12, 24] as const;
 
 export function Layout() {
   const {
+    activeRoute,
+    setActiveRoute,
     state: liveState,
     wsStatus,
     simSpeed,
@@ -54,6 +46,8 @@ export function Layout() {
     llmRateLimit,
     setLlmRateLimit,
   } = useAppStore((s) => ({
+    activeRoute: s.activeRoute,
+    setActiveRoute: s.setActiveRoute,
     state: s.state,
     wsStatus: s.wsStatus,
     simSpeed: s.simSpeed,
@@ -62,7 +56,7 @@ export function Layout() {
     setLlmRateLimit: s.setLlmRateLimit,
   }));
 
-  const [activeRoute, setActiveRoute] = useState<RouteId>("playground");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [routeError, setRouteError] = useState<Error | null>(null);
   const [rateBannerDismissed, setRateBannerDismissed] = useState(false);
 
@@ -124,13 +118,19 @@ export function Layout() {
 
   return (
     <div className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-surface-canvas text-on-surface font-body">
-      {/* 48px Top Utility Header */}
-      <header
-        className="bg-surface border-b border-outline flex items-center justify-between px-5 shrink-0 gap-3"
-        style={{ height: "48px" }}
-      >
-        {/* Brand */}
-        <div className="flex items-center gap-2.5 shrink-0">
+      {/* Responsive Top Utility Header */}
+      <header className="bg-surface border-b border-outline flex flex-wrap sm:flex-nowrap items-center justify-between px-3 sm:px-5 py-1.5 sm:py-0 min-h-[48px] shrink-0 gap-2 sm:gap-3">
+        {/* Brand + Mobile Menu Button */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="mobile-menu-btn"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            className="md:hidden px-2 py-1 rounded border border-outline bg-surface-canvas font-mono text-mono-xs text-on-surface"
+          >
+            ☰
+          </button>
           <img
             src="/paralleltown-logo.svg"
             alt="ParallelTown logo"
@@ -142,7 +142,7 @@ export function Layout() {
         </div>
 
         {/* Sim Clock + Speed Warp + Pause/Resume (single shared WS) */}
-        <div className="flex items-center border border-outline rounded bg-surface-canvas divide-x divide-outline shrink-0">
+        <div className="flex items-center border border-outline rounded bg-surface-canvas divide-x divide-outline overflow-x-auto max-w-full">
           <span
             data-testid="sim-clock"
             className="font-mono text-mono-sm text-on-surface px-3 py-1 tabular-nums whitespace-nowrap"
@@ -285,7 +285,12 @@ export function Layout() {
 
       {/* Main Shell */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
-        <Sidebar active={activeRoute} onSelect={setActiveRoute} />
+        <Sidebar
+          active={activeRoute}
+          onSelect={setActiveRoute}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
 
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-surface-canvas">
           <Suspense

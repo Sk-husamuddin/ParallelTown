@@ -1,10 +1,9 @@
 /**
  * App — ParallelTown root shell.
  *
- * StardustStagePreloader ("PARALLELTOWN" + Enter button) → smooth lift transition
- * straight into Layout (sidebar + lazy routes + live 3D Playground).
- * WebSocket + initial telemetry state pre-warm behind the gate so Playground is
- * already live the instant the gate lifts.
+ * StardustStagePreloader ("PARALLELTOWN" + Enter button) → LandingHero ("Start
+ * demo" -> Storm Decision Story, or "Open Live Playground") → Layout (responsive
+ * sidebar + lazy routes + live 3D Playground / Decision Story).
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -39,7 +38,7 @@ export default function App() {
   }));
 
   const wasConnectedRef = useRef(false);
-  const [stageReadyFor3D, setStageReadyFor3D] = useState(false);
+  const [stageReadyForApp, setStageReadyForApp] = useState(false);
   const revealWarmTimerRef = useRef<number | null>(null);
 
   const handlePhaseChange = (phase: StardustPhase) => {
@@ -48,19 +47,19 @@ export default function App() {
         window.clearTimeout(revealWarmTimerRef.current);
         revealWarmTimerRef.current = null;
       }
-      setStageReadyFor3D(true);
-    } else if (phase === "reveal" && !stageReadyFor3D && revealWarmTimerRef.current === null) {
-      // Preload Playground chunk immediately, then mount Three.js after fade-in settles
+      setStageReadyForApp(true);
+    } else if (phase === "reveal" && !stageReadyForApp && revealWarmTimerRef.current === null) {
+      // Preload DecisionStory & Playground chunks behind the gate
+      void import("@/routes/DecisionStory");
       void import("@/routes/Playground");
       revealWarmTimerRef.current = window.setTimeout(() => {
         revealWarmTimerRef.current = null;
-        setStageReadyFor3D(true);
+        setStageReadyForApp(true);
       }, 1150);
     }
   };
 
   // Single shared WebSocket + approval_update subscription for the whole app.
-  // Pre-warms live microgrid state behind the Enter screen and re-syncs on reconnect.
   useEffect(() => {
     void api.getState().then((st) => setState(st)).catch(() => null);
 
@@ -90,7 +89,10 @@ export default function App() {
                     briefing_id: act.approval.briefing_id,
                     plan_id: act.approval.plan_id ?? null,
                     action_id: act.approval.action_id,
-                    backup_plan_id: act.approval.backup_plan_id ?? act.approval.fallback_action_id ?? null,
+                    backup_plan_id:
+                      act.approval.backup_plan_id ??
+                      act.approval.fallback_action_id ??
+                      null,
                     status: act.approval.status as import("@/models/contract").ApprovalStatus,
                     source: act.approval.source,
                     responded_by: act.approval.responded_by,
@@ -140,7 +142,7 @@ export default function App() {
         onPhaseChange={handlePhaseChange}
         height="100vh"
       >
-        {stageReadyFor3D ? <Layout /> : null}
+        {stageReadyForApp ? <Layout /> : null}
       </StardustStagePreloader>
     </div>
   );
